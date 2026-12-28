@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@theme {
+  /* Primary: fountain-pen ink. Secondary: slate teal. Accent: highlighter. */
+  --color-ink: #1b2a52;
+  --color-ink-deep: #111c3a;
+  --color-teal: #2b6773;
+  --color-marker: #ffe169;
+  --color-body: #1e2636;
+  --color-muted: #566074;
+  --color-rule: #d6dde6;
+  --color-rule-strong: #a3b0c2;
+  --color-desk: #f1f4f8;
+  --color-alert: #a3261d;
+
+  /* Sans is PaperLens speaking. Serif is always the paper's own words. */
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-paper: "Source Serif 4 Variable", Georgia, serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-white font-sans text-body antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-teal);
+    outline-offset: 3px;
+    border-radius: 3px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* A highlighter stroke that leaves a little of the line's top and bottom bare. */
+@utility marker {
+  background-color: transparent;
+  color: inherit;
+  background-image: linear-gradient(var(--color-marker), var(--color-marker));
+  background-repeat: no-repeat;
+  background-position: 0 60%;
+  background-size: 100% 78%;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding-inline: 0.15em;
+  margin-inline: -0.15em;
+}
+
+@keyframes stroke {
+  from {
+    background-size: 0% 78%;
+  }
+}
+@keyframes note {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stroke-in {
+    animation: stroke 0.7s cubic-bezier(0.3, 0, 0.2, 1) both;
+    animation-delay: calc(0.4s + var(--turn) * 0.75s);
+  }
+  .note-in {
+    animation: note 0.35s ease-out both;
+    animation-delay: calc(0.9s + var(--turn) * 0.75s);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
