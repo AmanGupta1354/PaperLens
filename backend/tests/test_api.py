@@ -18,8 +18,9 @@ def test_upload_to_report(make_client, sample_pdf, tmp_path):
 
     status = wait(client, analysis_id)
     assert status["status"] == "done" and status["filename"] == "flood paper.pdf"
-    assert [step["status"] for step in status["steps"]] == ["done"] * 4
-    assert status["steps"][3]["detail"] == "4 quotes confirmed, 1 dropped"
+    steps = {step["key"]: step for step in status["steps"]}
+    assert len(steps) == 11 and all(step["status"] == "done" for step in steps.values())
+    assert "1 dropped" in steps["verify"]["detail"]
 
     report = client.get(f"/report/{analysis_id}").json()
     assert report["title"].startswith("Forecasting street flooding")
@@ -86,7 +87,7 @@ def test_model_failure_is_shown(make_client, sample_pdf, tmp_path):
     status = wait(client, upload(client, sample_pdf.read_bytes()).json()["id"])
     assert status["status"] == "failed" and "Gemini rejected the API key" in status["error"]
     steps = {step["key"]: step["status"] for step in status["steps"]}
-    assert steps["parse"] == "done" and steps["overview"] == "failed" and steps["verify"] == "pending"
+    assert steps["parse"] == "done" and steps["overview"] == "failed" and steps["verify"] == "pending" and steps["second_look"] == "pending"
     assert client.get(f"/report/{status['id']}").status_code == 409
     assert list((tmp_path / "data" / "uploads").iterdir()) == []
 

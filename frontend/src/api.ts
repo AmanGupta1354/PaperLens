@@ -29,6 +29,30 @@ export interface OverviewField {
 
 export type FieldName = "problem" | "method" | "dataset" | "results" | "limitations";
 
+export type Severity = "high" | "medium" | "low";
+export type CheckKey = "sections" | "references" | "numbers" | "clarity" | "claims" | "methodology";
+
+export interface Issue {
+  check: CheckKey;
+  type: string;
+  severity: Severity;
+  problem: string;
+  fix: string;
+  /** Both are null when something is absent from the paper. */
+  page: number | null;
+  quote: string | null;
+}
+
+export interface Review {
+  issues: Issue[];
+  /** `note` says what was checked, or why the check couldn't run. */
+  checks: { key: CheckKey; status: "done" | "failed"; note: string; found: number }[];
+  removed: { quotes: number; second_look: number };
+  second_look: "done" | "failed";
+  providers: string[];
+  shortened: boolean;
+}
+
 export interface Report {
   id: string;
   source: "upload" | "arxiv";
@@ -38,6 +62,8 @@ export interface Report {
   overview: Record<FieldName, OverviewField>;
   quotes: { kept: number; dropped: number };
   model: { provider: string; name: string; shortened: boolean };
+  /** Missing in reports made before reviews were added. */
+  review?: Review;
 }
 
 export interface Statement {

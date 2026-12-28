@@ -3,6 +3,8 @@ import type { KeyboardEvent } from "react";
 export interface Tab {
   id: string;
   label: string;
+  /** Shown on narrow screens, where the full label doesn't fit. */
+  shortLabel?: string;
 }
 
 /** Arrow keys move between tabs, as screen reader users expect. */
@@ -35,7 +37,14 @@ export function Tabs({ tabs, active, onChange }: { tabs: Tab[]; active: string; 
               selected ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"
             }`}
           >
-            {tab.label}
+            {tab.shortLabel ? (
+              <>
+                <span className="sm:hidden">{tab.shortLabel}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
+              </>
+            ) : (
+              tab.label
+            )}
           </button>
         );
       })}

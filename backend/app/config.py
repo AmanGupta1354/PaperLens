@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     llm_provider: str = "gemini"
     llm_fallbacks: str = ""
     chat_providers: str = ""
+    review_providers: str = ""
 
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.6-flash"

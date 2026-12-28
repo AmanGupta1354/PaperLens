@@ -1,4 +1,4 @@
-"""Turns a PDF into page text and sections."""
+"""Turns a PDF into page text, sections and tables."""
 
 import re
 from collections import Counter
@@ -8,6 +8,7 @@ import pymupdf
 from pydantic import BaseModel
 
 from .intake import MUPDF_LOCK
+from .tables import Piece, Table, choose_tables, find_on_page, join_spans
 
 KNOWN_HEADINGS = {
     "abstract", "introduction", "background", "related work", "related works", "preliminaries",
@@ -22,6 +23,10 @@ KNOWN_HEADINGS = {
 NUMBER = re.compile(r"^(?:(?P<arabic>\d{1,2}(?:\.\d{1,2}){0,3})\.?|(?P<roman>[IVX]{1,5})\.|(?P<letter>[A-Z])\.?)\s+(?=\S)")
 REFERENCES = {"references", "bibliography", "literature cited", "works cited"}
 TRAILING_PAGE = re.compile(r"[\s.]*\d+$")
+# Tables and figures often end up behind or between the references. They aren't references.
+FLOAT_CAPTION = re.compile(r"^(?:table|figure|fig\.)\s+(?:\d{1,2}|[IVXL]{1,5})\s*[.:]", re.IGNORECASE)
+AFTER_REFERENCES = "Tables and figures after the references"
+REFERENCE_ENTRY = re.compile(r"^\s*\[[A-Za-z+]*\d{1,3}[a-z]?\]\s+\S")
 APPENDIX = re.compile(r"^(appendix|appendices|supplementary|[A-Z]\.?\s+[A-Z])", re.IGNORECASE)
 
 # TeX fonts store these pairs as one character. Superscripts are left alone.
@@ -47,6 +52,7 @@ class ParsedPaper(BaseModel):
     title: str
     pages: list[Page]
     sections: list[Section]
+    tables: list[Table] = []
 
 
 class _Line(BaseModel):
@@ -58,13 +64,15 @@ class _Line(BaseModel):
     lines_in_block: int
 
 
-def _read_lines(document: pymupdf.Document) -> tuple[list[_Line], list[Page]]:
+def _read_lines(document: pymupdf.Document) -> tuple[list[_Line], list[Page], list[Table]]:
     lines: list[_Line] = []
+    tables = []
     pages: list[Page] = []
     block_id = 0
     for index, page in enumerate(document):
         number = index + 1
         page_text: list[str] = []
+        pieces: list[Piece] = []
         content = page.get_text("dict", flags=pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES)
         for block in content["blocks"]:
             block_id += 1
@@ -74,12 +82,14 @@ def _read_lines(document: pymupdf.Document) -> tuple[list[_Line], list[Page]]:
                 if abs(raw["dir"][1]) > 0.1:
                     continue
                 spans = [span for span in raw["spans"] if span["text"].strip()]
-                text = " ".join("".join(span["text"] for span in raw["spans"]).translate(LIGATURES).split())
+                text = join_spans(raw["spans"], keep_marks=True).translate(LIGATURES)
                 if not spans or not text:
                     continue
                 longest = max(spans, key=lambda span: len(span["text"]))
                 bold = all(span["flags"] & 16 or "bold" in span["font"].lower() for span in spans)
                 block_lines.append((raw["bbox"], text, longest["size"], bold))
+                if cell := join_spans(raw["spans"], keep_marks=False).translate(LIGATURES):
+                    pieces.append(Piece(*raw["bbox"], cell, bold, block_id))
             merged = _merge_same_row(block_lines)
             for text, size, bold in merged:
                 lines.append(
@@ -90,7 +100,8 @@ def _read_lines(document: pymupdf.Document) -> tuple[list[_Line], list[Page]]:
             if merged:
                 page_text.append("")
         pages.append(Page(number=number, text="\n".join(page_text).strip()))
-    return lines, pages
+        tables += find_on_page(number, pieces, page.rect.width)
+    return lines, pages, choose_tables(tables)
 
 
 def _merge_same_row(rows: list[tuple]) -> list[tuple[str, float, bool]]:
@@ -182,7 +193,7 @@ def _title(lines: list[_Line], metadata_title: str, fallback: str) -> str:
 
 def parse_pdf(path: Path, fallback_title: str) -> ParsedPaper:
     with MUPDF_LOCK, pymupdf.open(path, filetype="pdf") as document:
-        lines, pages = _read_lines(document)
+        lines, pages, tables = _read_lines(document)
         metadata_title = (document.metadata or {}).get("title") or ""
 
     body = _body_size(lines)
@@ -205,6 +216,12 @@ def parse_pdf(path: Path, fallback_title: str) -> ParsedPaper:
         # Inside the reference list, only an appendix heading ends the list.
         if found and in_references and not APPENDIX.match(line.text):
             found = None
+        if not found and in_references and FLOAT_CAPTION.match(line.text):
+            found = (AFTER_REFERENCES, 1)
+        elif not found and current.title == AFTER_REFERENCES and REFERENCE_ENTRY.match(line.text):
+            sections.append(current)
+            in_references = True
+            current = Section(title="References", level=1, page=line.page, is_references=True)
         if found:
             sections.append(current)
             name, level = found
@@ -217,4 +234,4 @@ def parse_pdf(path: Path, fallback_title: str) -> ParsedPaper:
     sections.append(current)
     if not sections[0].parts:
         sections.pop(0)
-    return ParsedPaper(title=title, pages=pages, sections=sections)
+    return ParsedPaper(title=title, pages=pages, sections=sections, tables=tables)

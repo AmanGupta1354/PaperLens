@@ -15,6 +15,10 @@ const STAGES = [
     text: "What problem does the paper tackle? What did the authors do, and with what data? What did they find, and what do they admit is weak?",
   },
   {
+    name: "Looks for mistakes",
+    text: "Six checks cover missing sections, references, numbers that don't match the tables, unclear writing, unsupported claims and methodology. Each issue comes with a suggested fix.",
+  },
+  {
     name: "Checks its own quotes",
     text: "Every quote is looked up on the page it cites. If the words aren't there, the quote is removed before you see it.",
   },
@@ -59,7 +63,7 @@ export function Home() {
               </h1>
               <p className="mt-5 mb-8 max-w-[52ch] text-lg leading-relaxed text-body">
                 Upload a research paper. PaperLens sums up its problem, method, dataset, results and limitations, and
-                shows the lines each point came from. Then ask it your own questions.
+                shows the lines each point came from. It also reviews the paper for mistakes and answers your questions.
               </p>
               <UploadZone config={config} configError={configError} />
             </div>

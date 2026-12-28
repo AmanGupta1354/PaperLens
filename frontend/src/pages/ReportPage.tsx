@@ -7,11 +7,14 @@ import { Chat } from "../components/Chat";
 import { Header } from "../components/Header";
 import { Overview } from "../components/Overview";
 import { Progress } from "../components/Progress";
+import { Review, reviewTitle } from "../components/Review";
 import { Tabs } from "../components/Tabs";
 
 const POLL_MS = 1200;
-const TABS = [
+const TAB_IDS = ["overview", "review", "chat"];
+const tabsFor = (report: Report) => [
   { id: "overview", label: "Overview" },
+  { id: "review", label: reviewTitle(report.source), shortLabel: "Review" },
   { id: "chat", label: "Chat" },
 ];
 const pages = (count: number) => (count === 1 ? "1 page" : `${count} pages`);
@@ -68,7 +71,7 @@ export function ReportPage() {
   const { id = "" } = useParams();
   const { status, report, error } = useAnalysis(id);
   const [search, setSearch] = useSearchParams();
-  const tab = TABS.find((item) => item.id === search.get("tab"))?.id ?? "overview";
+  const tab = TAB_IDS.find((item) => item === search.get("tab")) ?? "overview";
 
   const name = report?.title ?? status?.title ?? status?.filename;
   const failed = status?.status === "failed";
@@ -104,13 +107,15 @@ export function ReportPage() {
         {report ? (
           <>
             <Tabs
-              tabs={TABS}
+              tabs={tabsFor(report)}
               active={tab}
               onChange={(next) => setSearch(next === "overview" ? {} : { tab: next }, { replace: true })}
             />
             <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
               {tab === "chat" ? (
                 <Chat id={id} />
+              ) : tab === "review" ? (
+                <Review review={report.review} />
               ) : (
                 <>
                   {report.model.shortened && (

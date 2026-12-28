@@ -39,17 +39,20 @@ def create_app(
         db.fail_unfinished("The server restarted during this analysis. Upload the paper again.")
         for leftover in settings.upload_path.glob("*.pdf"):
             leftover.unlink(missing_ok=True)
-        llm = LLMClient(build_providers(settings) if providers is None else providers)
+
+        def client(first: str = "", **options) -> LLMClient:
+            return LLMClient(build_providers(settings, first=first) if providers is None else providers, **options)
+
+        llm = client()
         app.state.settings, app.state.db, app.state.llm = settings, db, llm
-        quick = LLMClient(
-            build_providers(settings, first=settings.chat_providers) if providers is None else providers,
-            max_wait=CHAT_MAX_WAIT,
-        )
         model = embedder or LocalEmbedder(settings.embedding_model)
-        client = connect(settings.qdrant_url, settings.data_path / "qdrant")
-        store = PassageStore(client, model, on_server=bool(settings.qdrant_url))
-        app.state.runner = Runner(db, llm, store)
-        app.state.chat = build_chat_graph(store, quick=quick, thorough=llm)
+        qdrant = connect(settings.qdrant_url, settings.data_path / "qdrant")
+        store = PassageStore(qdrant, model, on_server=bool(settings.qdrant_url))
+        # The second look goes to the chat providers, so a different model judges what the reviewer wrote.
+        app.state.runner = Runner(
+            db, llm, store, reviewer=client(settings.review_providers), editor=client(settings.chat_providers)
+        )
+        app.state.chat = build_chat_graph(store, quick=client(settings.chat_providers, max_wait=CHAT_MAX_WAIT), thorough=llm)
         if embedder is None:
             # Load the search model now, so the first paper doesn't wait for it.
             threading.Thread(target=model.query, args=("warm up",), daemon=True).start()

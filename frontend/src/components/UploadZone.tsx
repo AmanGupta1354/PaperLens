@@ -6,9 +6,10 @@ import { analyzeFile, ApiError, type Config } from "../api";
 
 function privacyNote(providers: Config["providers"]) {
   if (providers.every((provider) => provider.local)) return "Your paper stays on this computer.";
-  const [first, ...rest] = providers.filter((provider) => !provider.local).map((provider) => provider.label);
-  const backup = rest.length ? `, or to ${rest.join(" or ")} if it's busy` : "";
-  return `The paper's text is sent to ${first}${backup}. Free plans may use it to improve their products, so don't upload confidential work.`;
+  // The overview, the review and the chat each use a different one, so any of them may read the paper.
+  const names = providers.filter((provider) => !provider.local).map((provider) => provider.label);
+  const last = names.pop();
+  return `The paper's text is sent to ${names.length ? `${names.join(", ")} and ${last}` : last}. Free plans may use it to improve their products, so don't upload confidential work.`;
 }
 
 export function UploadZone({ config, configError }: { config: Config | null; configError: string | null }) {

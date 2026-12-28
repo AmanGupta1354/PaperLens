@@ -14,9 +14,9 @@ WORKERS = 2
 
 
 class Runner:
-    def __init__(self, db: Database, llm: LLMClient, store: PassageStore):
+    def __init__(self, db: Database, llm: LLMClient, store: PassageStore, reviewer: LLMClient, editor: LLMClient):
         self._db = db
-        self._graph = build_graph(db, llm, store)
+        self._graph = build_graph(db, llm, store, reviewer, editor)
         self._pool = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="analysis")
 
     def start(self, analysis_id: str, pdf_path: Path, filename: str) -> None:
