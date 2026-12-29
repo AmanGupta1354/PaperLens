@@ -218,6 +218,8 @@ class ArxivClient:
                     return cached
                 try:
                     response = self._http.get(API, params=params)
+                except httpx.ReadTimeout as error:
+                    raise ArxivError("arXiv is taking too long to answer. Try again in a minute.") from error
                 except httpx.HTTPError as error:
                     raise ArxivError("arXiv can't be reached. Check your connection, then try again.") from error
                 if response.status_code in BUSY:

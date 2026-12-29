@@ -24,6 +24,8 @@ class Entry:
     key: str
     page: int
     text: str
+    # The part on the page where the entry starts. A quote has to be found on one page.
+    start: str
 
 
 def read_entries(paper: ParsedPaper) -> list[Entry]:
@@ -40,9 +42,11 @@ def read_entries(paper: ParsedPaper) -> list[Entry]:
                 if key and key.isdigit() and entries and int(key) != int(entries[-1].key if entries[-1].key.isdigit() else 0) + 1:
                     key = None
                 if key:
-                    entries.append(Entry(key, part.number, line.strip()))
+                    entries.append(Entry(key, part.number, line.strip(), line.strip()))
                 elif entries and part.number - entries[-1].page <= 1 and len(entries[-1].text) < 600:
                     entries[-1].text += f"\n{line}"
+                    if part.number == entries[-1].page:
+                        entries[-1].start += f"\n{line}"
     return entries
 
 
@@ -65,7 +69,7 @@ def _listed(keys: list[str]) -> str:
 
 def _first_line(entry: Entry) -> str:
     """Enough of an entry to recognise it, from one page."""
-    return " ".join(join_lines(entry.text).split()[:25])
+    return " ".join(join_lines(entry.start).split()[:25])
 
 
 def _finding(type_: str, severity: str, page: int, quote: str, problem: str, fix: str) -> Finding:

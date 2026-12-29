@@ -57,7 +57,7 @@ QUIET_REVIEW = {
     "lines": {"lines": [unclear("Nothing here is hard to read at all.", effect="fine")]},
     "claims": {"claims": [claim("Nothing here goes too far at all.", verdict="supported")]},
     "kind_of_paper": methodology(),
-    "items": {"items": [{"id": 1, "number": "0", "measures": "", "table": "", "table_value": "", "verdict": "not_in_tables"}]},
+    "items": {"items": [{"id": 1, "number": "0", "measures": "", "table": "", "row": "", "column": "", "table_value": "", "verdict": "not_in_tables"}]},
     "rulings": {"rulings": [ruling(0)]},
     "strengths": {"strengths": [strength("Nothing here is worth any praise.", shown_by="authors_say_so")]},
 }

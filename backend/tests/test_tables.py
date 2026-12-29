@@ -100,7 +100,7 @@ def test_a_mismatch_needs_a_value_that_is_really_in_the_table(flawed, table_valu
     found, _ = find_suspects(split_sentences(flawed), flawed.tables)
     number = next(index for index, item in enumerate(found, 1) if "6.1" in shown([item]))
     answer = NumberAnswer(items=[
-        {"id": number, "number": "6.1", "measures": "mean error", "table": "Table 1", "table_value": table_value, "verdict": "mismatch"}
+        {"id": number, "number": "6.1", "measures": "mean error", "table": "Table 1", "row": "GaugeNet", "column": "Mean", "table_value": table_value, "verdict": "mismatch"}
     ])
     findings = _confirm(answer, found, flawed.tables)
     assert len(findings) == kept
@@ -113,7 +113,7 @@ def test_cutting_off_a_digit_is_only_a_small_issue():
     table = Table(label="1", page=1, caption="Table 1", rows=[["Model", "Accuracy"], ["Ours", "91.47"], ["Theirs", "88.20"]])
     found, _ = find_suspects([Sentence("Table 1 shows that ours reaches 91.4 accuracy.", 1, "Results")], [table])
     answer = NumberAnswer(items=[
-        {"id": 1, "number": "91.4", "measures": "accuracy", "table": "1", "table_value": "91.47", "verdict": "mismatch"}
+        {"id": 1, "number": "91.4", "measures": "accuracy", "table": "1", "row": "Ours", "column": "Accuracy", "table_value": "91.47", "verdict": "mismatch"}
     ])
     assert [(item.type, item.severity) for item in _confirm(answer, found, [table])] == [("Rounding error", "low")]
 

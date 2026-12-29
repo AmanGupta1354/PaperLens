@@ -152,12 +152,23 @@ def find_suspects(sentences: list[Sentence], tables: list[Table]) -> tuple[list[
     return suspects[:MAX_SENTENCES], compared
 
 
+# Small letters only, because "Table 5 Details of the runs" is a caption.
+TELLS = (
+    r"(?-i:shows?|lists?|gives?|presents?|reports?|compares?|summari[sz]es?|contains?|describes?|provides?|displays?|illustrates?|"
+    r"demonstrates?|indicates?|reveals?|depicts?|details?|plots?|is|are|was|were|has|have|and)"
+)
+
+
 def _missing_tables(paper: ParsedPaper, sentences: list[Sentence]) -> list[Finding]:
     """Tables and figures the text mentions but the paper doesn't contain."""
     everything = "\n".join(page.text for page in paper.pages)
     findings = []
     for word, short in (("Table", r"(?:table|tab\.)"), ("Figure", r"(?:figure|fig\.)")):
-        captions = {plain_label(label) for label in re.findall(rf"(?im)^\s*{short}\s*(\d{{1,2}}|[IVXL]{{1,5}})\b", everything)}
+        # A sentence can start a line too: "Table 5 lists the cities" isn't a caption.
+        captions = {
+            plain_label(label)
+            for label in re.findall(rf"(?im)^\s*{short}\s*(\d{{1,2}}|[IVXL]{{1,5}})\b(?!\s+(?:also\s+)?{TELLS}\b)", everything)
+        }
         if not captions:
             continue
         reported = set()
@@ -181,6 +192,9 @@ class NumberVerdict(BaseModel):
     number: str
     measures: str
     table: str
+    # Naming the place first keeps the model from deciding by the value, which it knows is different.
+    row: str
+    column: str
     table_value: str
     verdict: Literal["mismatch", "calculated", "not_in_tables"]
 
@@ -191,16 +205,16 @@ class NumberAnswer(BaseModel):
 
 SYSTEM = """You compare numbers in a research paper's text with the paper's own tables.
 
-You get the tables, then sentences with numbers that code couldn't find in those tables. Give one item for every listed number:
+You get the tables, then sentences with numbers that don't appear in the tables. There are two possible reasons. Either the tables simply don't report that measurement, which is fine, or they do report it and the text states a different value, which is a mistake in the paper. Find out which, for every listed number:
 - id: the sentence id. number: the listed number, copied exactly.
 - measures: what the sentence says this number measures, in under 12 words: which method, metric, data and unit.
-- table: the number of the table that has a cell for exactly that measurement, such as "2". Use "" if none does.
+- table, row, column: where the tables report that same measurement: the table's number, such as "2", then the row label and the column label. Go by the method and the metric, and ignore the value, because it will be different. Captions often name the metric. Use "" for all three if no table reports this measurement.
 - table_value: the value in that cell, copied exactly. Use "" if there is none.
 - verdict:
-  - mismatch: the table has a cell for the same method, metric, data and unit, and its value is different.
+  - mismatch: you named a cell for the same method, metric, data and unit, and its value is different.
   - calculated: the number comes from table values, such as a difference, ratio, percentage change or average.
   - not_in_tables: no table reports this measurement. Settings, dataset facts and results of other papers belong here.
-Only answer mismatch when you can name the exact row and column. If you are unsure, answer not_in_tables.
+A confidence level, an error bar, a p-value or a setting isn't the measurement itself, so it never mismatches a table of means. If you can't name the exact row and column, answer not_in_tables.
 
 {data_rule}"""
 

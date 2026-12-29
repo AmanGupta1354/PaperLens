@@ -166,6 +166,12 @@ def test_the_wait_grows_when_arxiv_stays_busy(tmp_path):
     assert [b - a for a, b in zip(arxiv.times, arxiv.times[1:], strict=False)] == [10, 30]
 
 
+@pytest.mark.parametrize("error, told", [(httpx.ReadTimeout("slow"), "too long"), (httpx.ConnectTimeout("no route"), "Check your connection")])
+def test_a_slow_arxiv_is_not_called_a_broken_connection(error, told):
+    with pytest.raises(ArxivError, match=told):
+        FakeArxiv(error).client.search("flood")
+
+
 @pytest.mark.parametrize("reply, requests", [
     (httpx.Response(503), 2), (httpx.Response(429), 2),
     (httpx.Response(403), 1),  # arXiv treats repeats after a refusal as an attack

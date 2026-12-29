@@ -29,7 +29,7 @@ def test_flawed_paper_gets_a_ranked_review(review):
         FLAWED,
         # The same answer for every sentence. Only the one that really says 6.1 may count.
         items={"items": [
-            {"id": number, "number": "6.1", "measures": "mean error", "table": "1", "table_value": "6.8", "verdict": "mismatch"}
+            {"id": number, "number": "6.1", "measures": "mean error", "table": "1", "row": "GaugeNet", "column": "Mean", "table_value": "6.8", "verdict": "mismatch"}
             for number in (1, 2, 3)
         ]},
         claims={"claims": [claim(BOLD, page=2)]},

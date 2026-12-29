@@ -61,6 +61,15 @@ def test_flawed_paper_fails_the_right_code_checks(flawed):
     assert [finding.type for finding in result.findings] == ["Missing table"]
 
 
+@pytest.mark.parametrize("line, missing", [
+    ("Table 5 lists all sensors.", True), ("Table 5 also shows the sensors.", True), ("Table 5 is about sensors.", True),
+    ("Table 5: All sensors", False), ("Table 5 Details of the sensors", False), ("Table 5\nSensors", False), ("TABLE V\nSENSORS", False),
+])
+def test_a_sentence_that_starts_a_line_is_not_a_caption(line, missing):
+    paper = paper_with(f"The sensors are in Table 5.\nTable 1: Results\n{line}")
+    assert [finding.type for finding in ask(check_numbers, paper)[0].findings] == (["Missing table"] if missing else [])
+
+
 def test_limitations_may_be_part_of_another_section():
     paper = paper_with("We measured depth. One limitation is that we tested two cities.")
     assert "No limitations section" not in [finding.type for finding in check_sections(paper).findings]
@@ -86,6 +95,17 @@ REFERENCES = "[1] A. One. Storms and their many causes. 2001.\n[2] B. Two. River
 ])
 def test_references(body, references, expected):
     assert sorted(finding.type for finding in check_references(paper_with(body, references)).findings) == sorted(expected)
+
+
+def test_reference_split_over_two_pages_quotes_one_page():
+    paper = paper_with("Storms [1] and rivers [2] matter.", REFERENCES)
+    listed = next(section for section in paper.sections if section.is_references)
+    lines = listed.parts[0].text.splitlines()
+    start, rest = lines[-1].rsplit(" ", 1)
+    listed.parts[:] = [listed.parts[0].model_copy(update={"text": "\n".join([*lines[:-1], start])}),
+                       listed.parts[0].model_copy(update={"number": 3, "text": rest})]
+    [found] = check_references(paper).findings
+    assert (found.type, found.page, found.quote) == ("Reference never cited", 2, start)
 
 
 def test_citations_inside_tables_count():
@@ -185,6 +205,16 @@ def test_absent_things_need_proof_to_be_dropped(sound, verdict, proof, stays):
     page = next((page.number for page in sound.pages if proof and proof[:30] in " ".join(page.text.split())), 1)
     absent = finding(None, "methodology", type="No ablation study", look_for="ablation")
     assert bool(look([absent], sound, ruling(1, verdict, proof=(page, proof)))[0]) is stays
+
+
+@pytest.mark.parametrize("line, stays", [
+    ("GaugeNet represents each street junction as a node", True),  # describes the method, admits nothing
+    ("We chose all settings on the validation storms and never used the test storms for tuning.", False),
+])
+def test_only_an_admitted_limit_replaces_a_limitations_section(sound, line, stays):
+    page = next(page.number for page in sound.pages if line[:30] in " ".join(page.text.split()))
+    absent = finding(None, "sections", type="No limitations section")
+    assert bool(look([absent], sound, ruling(1, "paper_covers_it", proof=(page, line)))[0]) is stays
 
 
 @pytest.mark.parametrize("rulings, left", [

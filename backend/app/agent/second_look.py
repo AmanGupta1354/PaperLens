@@ -23,6 +23,11 @@ from .reading import CHARS_PER_TOKEN, PROMPT_TOKENS
 log = logging.getLogger(__name__)
 RELATED = 3
 AROUND = 700
+# An admitted limit says what wasn't done, isn't known or doesn't hold.
+LIMITING = re.compile(
+    r"\b(?:not|no|none|never|only|cannot|unknown|unclear|unable|may|might|limit\w*|restrict\w*|lack\w*|without|small|few|"
+    r"needs?|requires?|depends?|assum\w+|fails?|future|remains?)\b|n't\b", re.IGNORECASE,
+)
 PROMISES = re.compile(r"abstract|introduction|front matter|conclusion", re.IGNORECASE)
 
 
@@ -48,7 +53,7 @@ Give one ruling for every finding:
 - reason: first check the finding against the text shown, in one sentence.
 - verdict:
   - holds: the finding is right and useful. Use this when none of the others clearly fits.
-  - paper_covers_it: the paper does what the finding says is missing, or gives the evidence it asks for. You must prove it: copy the exact line that does so into proof_quote, 8 to 40 words, and its page into proof_page. A plan or promise to do something isn't proof.
+  - paper_covers_it: the paper does what the finding says is missing, or gives the evidence it asks for. You must prove it: copy the exact line that does so into proof_quote, 8 to 40 words, and its page into proof_page. A plan or promise to do something isn't proof. For a missing section, the line has to do that section's job. A limitation, for example, is a line where the authors say what their own study didn't test, can't show or can't handle. A result or its explanation isn't one.
   - misread: the quoted line doesn't show the problem.
   - not_applicable: this kind of paper doesn't need it.
   - petty: a matter of taste, a complaint about broken PDF text, or a demand to prove something the authors simply describe, such as their setup, data or focus. A contradiction, or an unexplained abbreviation that readers outside the topic won't know, isn't petty.
@@ -182,5 +187,7 @@ def _is_proof(ruling: Ruling, finding: Finding, paper: ParsedPaper) -> bool:
             if not PROMISES.search(section.title):
                 for part in section.parts:
                     pages[part.number] = f"{pages.get(part.number, '')}\n{part.text}"
+    if "limitations" in finding.type and not LIMITING.search(ruling.proof_quote):
+        return False
     proof, _ = confirm_quotes([Evidence(page=ruling.proof_page, quote=ruling.proof_quote)], pages)
     return bool(proof) and _squash(proof[0].quote) != _squash(finding.quote or "")

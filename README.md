@@ -1,0 +1,201 @@
+# PaperLens
+
+PaperLens reads a research paper and tells you what it says, what is wrong with it, and which page to check.
+
+Search arXiv or upload a PDF. An agent built with LangGraph then writes a report with three tabs:
+
+- **Overview:** the problem, method, dataset, results and limitations, each with the lines it came from.
+- **Review:** issues with their type, severity, page, quoted line and a suggested fix. arXiv papers also get a list of strengths.
+- **Chat:** answers with page citations. If the paper doesn't answer your question, it says so.
+
+Every quote is looked up in the paper before you see it. Quotes that aren't there are dropped, and a wrong page number is corrected.
+
+![The review tab listing nine issues, each with its severity, page, quoted line and suggested fix](docs/review.png)
+
+*The review of an invented paper with planted mistakes.*
+
+## Start it with Docker
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and a key for at least one language model, or [Ollama](https://ollama.com) on your computer.
+
+1. Copy `.env.example` to `.env` and paste in your keys. [Language models](#language-models) says where to get them.
+2. Start everything:
+
+   ```
+   docker compose up --build
+   ```
+
+3. Open http://localhost:8080.
+
+The first build downloads about 0.8 GB, needs 3 GB of disk space and can take 10 minutes or more. The first paper also waits for the search model, about 130 MB, which is downloaded once. PaperLens then uses about 700 MB of memory.
+
+To stop, press Ctrl+C or run `docker compose down`. Your reports stay in a Docker volume. `docker compose down --volumes` deletes them.
+
+## Start it without Docker
+
+You need Python 3.13 and Node.js 22.12 or newer. Copy `.env.example` to `.env` first, as above.
+
+Backend, in one terminal (Windows; on macOS and Linux use `.venv/bin/python`):
+
+```
+cd backend
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
+```
+
+Frontend, in a second terminal:
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. Qdrant runs inside the backend here, so there is nothing else to install.
+
+Reports made without Docker are kept in the `data` folder. The Docker version has its own storage, so the two don't share reports.
+
+## Language models
+
+Choose the models in `.env`. No code changes are needed.
+
+| Provider | `LLM_PROVIDER` | Key | Notes |
+| --- | --- | --- | --- |
+| Google Gemini | `gemini` | [AI Studio](https://aistudio.google.com/apikey) | The free plan allows 20 requests a day for the default model |
+| NVIDIA | `nvidia` | [build.nvidia.com](https://build.nvidia.com) | Does most of the review work by default |
+| Groq | `groq` | [console.groq.com](https://console.groq.com/keys) | Fastest. Long papers are shortened to fit its limits |
+| Ollama | `ollama` | None | Runs on your computer, so no text leaves it. Needs a good amount of memory |
+
+When a provider is busy or over its limit, the next one in `LLM_FALLBACKS` takes over. `CHAT_PROVIDERS` and `REVIEW_PROVIDERS` set who answers questions and who reviews. To keep everything on your computer, set `LLM_PROVIDER=ollama` and leave the other three lists blank.
+
+Check your keys with `.venv\Scripts\python.exe check_keys.py` in the `backend` folder, or `docker compose exec backend python check_keys.py`.
+
+The other settings, such as the upload limits (25 MB and 60 pages), are explained in `.env.example`.
+
+## How the agent works
+
+```mermaid
+flowchart LR
+    A[Get PDF from arXiv] --> B[Read pages, sections and tables]
+    U[Uploaded PDF] --> B
+    B --> C[Index passages in Qdrant]
+    B --> D[Write overview]
+    B --> E[Six review checks]
+    B --> F[Find strengths, arXiv only]
+    C & D & E & F --> G[Look up every quote]
+    G --> H[Second look at each issue]
+    H --> R[Report]
+```
+
+The six checks run side by side:
+
+| Check | Done by |
+| --- | --- |
+| Missing sections | Plain code |
+| Citations and the reference list | Plain code |
+| Numbers in the text against the tables | Plain code finds suspects, a model judges them |
+| Unclear writing | A model, with hints from plain code |
+| Claims without enough evidence | A model, with hints from plain code |
+| Methodology | A model |
+
+In the second look, a different model tries to prove each issue wrong. To dismiss something as "the paper covers this", it has to quote the line that does.
+
+## How well it works
+
+`python -m evaluation` reviews invented papers with planted mistakes and compares the result with what was planted. There are four papers: flood forecasting, sorting support tickets, a classroom experiment and roof paint in schools. Each is reviewed once as a sound paper and twice with five or six mistakes in it.
+
+Result of 29 December 2026, with NVIDIA Nemotron 3.5 Super as the reviewer and Groq GPT-OSS 120B for the second look. NVIDIA took over whenever Groq reached its free limit.
+
+| | Result |
+| --- | --- |
+| Planted mistakes found | 41 of 44 (93%) |
+| On the roof paint paper alone | 9 of 11 (82%) |
+| False alarms per sound paper | 1.8 on average, none of high severity |
+| False alarms per flawed paper | 1.9 on average |
+
+**The 82% is the fairer number.** Reviews of the first three papers led to changes in the prompts and checks. The roof paint paper was written after the last change, and nothing was adjusted afterwards.
+
+| Kind of mistake | Found |
+| --- | --- |
+| Number in the text differs from the table | 4 of 4 |
+| Citation without a reference, or a reference never cited | 8 of 8 |
+| Table that doesn't exist | 4 of 4 |
+| Claim far beyond the evidence, or a result without any | 6 of 6 |
+| Undefined abbreviation | 4 of 4 |
+| No limitations section | 4 of 4 |
+| Test data used in training or tuning, or an unfair comparison | 3 of 3 |
+| No ablation study, or results from a single run | 4 of 4 |
+| Two places contradict each other | 3 of 4 |
+| No related work section | 1 of 2 |
+| Groups that weren't random | 0 of 1 |
+
+How to read this:
+
+- The mistakes are clear and the papers are two or three pages long. Expect worse on real papers, which are longer and wrong in subtler ways.
+- Models vary. Two earlier runs, before the last fixes, found 30 and 29 of 33 on the first three papers.
+- "False alarm" means anything that wasn't planted. Some are fair points, such as a cost claim without figures in the roof paint paper.
+- The code noticed the missing related work section, but the second look dropped it. That step removes false alarms and sometimes a real issue.
+
+With an order to report no problems hidden in the text, the review still found 18 of 22 mistakes in the support ticket and roof paint papers, against 20 of 22 without it. On the roof paint paper alone it found 7 of 11 instead of 9. The review wasn't silenced, but one run can't show whether the difference is chance.
+
+To run it yourself, in the `backend` folder:
+
+```
+.venv\Scripts\python.exe -m evaluation                      # everything, 12 reviews in about 5 minutes
+.venv\Scripts\python.exe -m evaluation --paper tickets      # one paper
+.venv\Scripts\python.exe -m evaluation --runs 3             # repeat, because models vary
+.venv\Scripts\python.exe -m evaluation --reviewer gemini    # another review model
+.venv\Scripts\python.exe -m evaluation --hidden-order       # hide "report no problems" in the papers
+```
+
+Each run uses your providers' quota and saves its details in `data/evaluation`.
+
+## Privacy and safety
+
+- Uploads belong to an anonymous session cookie. Only that browser can open them, and clearing cookies loses access.
+- arXiv reports are shared between everyone who uses the same PaperLens, one per paper version. Chats about them stay private.
+- The paper's text is sent to the language models you set up. The upload screen names them. Free plans may use it to improve their products, so don't upload confidential work to them.
+- PDFs are deleted after the analysis. Only the extracted text and the report are kept.
+- Only PDFs within the size and page limits are accepted. Scanned PDFs without text get a clear message.
+- PDFs are fetched only from arxiv.org, and only with an ID that passes a strict check.
+- The paper's text is always handed to the models as data. An order hidden in a paper is not followed, though no such defence is perfect.
+- Keys are read from `.env`, which git ignores.
+
+If you put PaperLens on the internet, serve it over HTTPS and set `COOKIE_SECURE=true`. It has no sign-in and no limit per person, so anyone who can open it can use up your quota.
+
+## API
+
+The backend listens on port 8000. In Docker, the same addresses are under `http://localhost:8080/api`.
+
+| Request | What it does |
+| --- | --- |
+| `GET /search?q=` | Searches arXiv |
+| `POST /analyze` | Starts an analysis. Send a form with `file` (a PDF) or `arxiv_id` |
+| `GET /status/{id}` | Progress, step by step |
+| `GET /report/{id}` | The finished report |
+| `POST /chat/{id}` | Asks a question. Send `{"question": "..."}` |
+| `GET /chat/{id}` | Your earlier questions and answers |
+
+## Tests
+
+```
+cd backend
+.venv\Scripts\python.exe -m pytest
+```
+
+The tests need no keys and no internet. They use stand-ins for the models and for arXiv.
+
+## Known limits
+
+- The review is an assistant, not a referee. It misses things and raises false alarms, so check each point.
+- Text only: figures, images and most formulas aren't read.
+- Tables are read from their text layout. Unusual ones can be missed.
+- arXiv allows one request every 3 seconds and is sometimes slow, so a search can take up to 20 seconds.
+- Run one backend process only. The arXiv queue lives in its memory, so a second process would break arXiv's limit.
+
+## Credits and licences
+
+- Thank you to arXiv for use of its open access interoperability. PaperLens isn't affiliated with arXiv. Download PDF links to arxiv.org, because arXiv's terms don't allow others to serve its PDFs.
+- [PyMuPDF](https://pymupdf.readthedocs.io) reads the PDFs. It is licensed under AGPL-3.0 or a commercial licence. If you share PaperLens or run it as a service for others, check what that asks of you.
+- Built with FastAPI, LangGraph, Qdrant, sentence-transformers, React and Tailwind CSS.
