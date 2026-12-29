@@ -1,78 +1,185 @@
 @import "tailwindcss";
+@import "./styles/themes.css";
+@import "./styles/theme-switch.css" layer(components);
+@import "./styles/layers.css" layer(components);
+@import "./styles/deck.css" layer(components);
+
+/* The colours themselves are in styles/themes.css. */
+@theme inline {
+  --color-page: var(--bg);
+  --color-panel: var(--panel);
+  --color-deep: var(--panel-deep);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-body: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-amber: var(--amber);
+  --color-coral: var(--coral);
+  --color-mint: var(--mint);
+}
 
 @theme {
-  /* Primary: fountain-pen ink. Secondary: slate teal. Accent: highlighter. */
-  --color-ink: #1b2a52;
-  --color-ink-deep: #111c3a;
-  --color-teal: #2b6773;
-  --color-marker: #ffe169;
-  --color-body: #1e2636;
-  --color-muted: #566074;
-  --color-rule: #d6dde6;
-  --color-rule-strong: #a3b0c2;
-  --color-desk: #f1f4f8;
-  --color-alert: #a3261d;
-
-  /* Sans is PaperLens speaking. Serif is always the paper's own words. */
+  /* Sans is PaperLens speaking. The paper's own words are always in the paper font. */
+  --font-heading: "Bodoni Moda Variable", "Bodoni 72", Didot, serif;
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
   --font-paper: "Source Serif 4 Variable", Georgia, serif;
 }
 
 @layer base {
-  html {
+  :root {
+    --side: clamp(1.1rem, 4vw, 4rem); /* space left and right of a page */
+    scrollbar-color: var(--edge) transparent;
     scroll-behavior: smooth;
   }
   body {
-    @apply bg-white font-sans text-body antialiased;
+    @apply bg-page font-sans leading-[1.55] text-body antialiased;
+  }
+  h1,
+  h2 {
+    font-family: var(--font-heading);
+    font-optical-sizing: auto;
+    font-weight: 500;
+    line-height: 1.12;
+    text-wrap: balance;
   }
   :focus-visible {
-    outline: 3px solid var(--color-teal);
+    outline: 2px solid var(--accent);
     outline-offset: 3px;
     border-radius: 3px;
+  }
+  [tabindex="-1"]:focus {
+    outline: none;
   }
   button:not(:disabled) {
     cursor: pointer;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    min-height: 2.75rem;
+    padding: 0 1.15rem;
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    background: var(--panel);
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      border-color 0.15s,
+      color 0.15s;
+  }
+  .btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent-strong);
+  }
+  .btn:active:not(:disabled) {
+    translate: 0 1px;
+  }
+  .btn:disabled {
+    border-color: var(--line);
+    color: var(--muted);
+  }
+  .btn-primary {
+    border-color: transparent;
+    background: var(--button) border-box;
+    color: var(--on-button);
+  }
+  .btn-primary:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--button-hover) border-box;
+    color: var(--on-button);
+  }
+  .btn-primary:disabled {
+    background: var(--panel);
+  }
+  .link {
+    color: var(--accent);
+    font-weight: 600;
+    text-underline-offset: 0.25em;
+  }
+  .link:hover {
+    color: var(--accent-strong);
+    text-decoration: underline;
+  }
+
+  /* The silk and the comets are behind the content and never take a click. */
+  .background {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .background canvas {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+  }
+  /* A veil where the text is, on the left and on phones everywhere, so no bright line runs behind small letters. */
+  .background::after {
+    --veil: color-mix(in srgb, var(--bg) var(--veil-strength), transparent);
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, var(--veil) 38%, transparent 62%);
+    content: "";
+  }
+  @media (max-width: 1023px) {
+    .background::after {
+      background: var(--veil);
+    }
+  }
+  /* The other pages have text everywhere, so there the silk itself is faint. */
+  .background-quiet .silk {
+    opacity: calc(118% - var(--veil-strength));
+  }
+  .background-quiet::after {
+    opacity: 0.6;
+  }
+}
+
+/* A main action, or the choice that's on. */
+@utility gilded {
+  border-color: transparent;
+  background: var(--button) border-box;
+  color: var(--on-button);
+}
+
+/* A box with a metal edge: brightest at the corners where the light falls. Set --fill for another inside colour. */
+@utility framed {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background:
+    linear-gradient(var(--fill, var(--panel)), var(--fill, var(--panel))) padding-box,
+    var(--frame) border-box;
+  box-shadow: var(--frame-glow);
 }
 
 /* A highlighter stroke that leaves a little of the line's top and bottom bare. */
 @utility marker {
   background-color: transparent;
-  color: inherit;
-  background-image: linear-gradient(var(--color-marker), var(--color-marker));
+  color: var(--mark-text);
+  background-image: linear-gradient(var(--mark), var(--mark));
   background-repeat: no-repeat;
   background-position: 0 60%;
-  background-size: 100% 78%;
+  background-size: 100% 80%;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  padding-inline: 0.15em;
-  margin-inline: -0.15em;
-}
-
-@keyframes stroke {
-  from {
-    background-size: 0% 78%;
-  }
-}
-@keyframes note {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .stroke-in {
-    animation: stroke 0.7s cubic-bezier(0.3, 0, 0.2, 1) both;
-    animation-delay: calc(0.4s + var(--turn) * 0.75s);
-  }
-  .note-in {
-    animation: note 0.35s ease-out both;
-    animation-delay: calc(0.9s + var(--turn) * 0.75s);
-  }
+  padding-inline: 0.2em;
+  margin-inline: -0.2em;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
+  :root {
     scroll-behavior: auto;
   }
   *,

@@ -1,7 +1,8 @@
-import { CircleAlert, LoaderCircle, SearchX, SendHorizontal } from "lucide-react";
+import { ArrowUp, LoaderCircle, SearchX } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { ApiError, askQuestion, getChat, type ChatAnswer, type Exchange, type Statement } from "../api";
+import { Problem } from "./Problem";
 import { Quote } from "./Quote";
 
 const SUGGESTIONS = [
@@ -11,6 +12,8 @@ const SUGGESTIONS = [
 ];
 const MAX_QUESTION = 1000;
 const SLOW_AFTER_MS = 8000;
+/** The margin keeps an answer clear of the question box, which covers the bottom of the page on narrow screens. */
+const EXCHANGE = "scroll-mb-40 py-5 lg:scroll-mb-4";
 
 function StatementView({ statement }: { statement: Statement }) {
   const [open, setOpen] = useState<number | null>(null);
@@ -24,7 +27,7 @@ function StatementView({ statement }: { statement: Statement }) {
 
   return (
     <div>
-      <p className="max-w-[68ch] text-[17px] leading-[1.65]">
+      <p className="max-w-[68ch] leading-[1.65]">
         {statement.text}
         {pages.map((page) => (
           <button
@@ -33,8 +36,8 @@ function StatementView({ statement }: { statement: Statement }) {
             aria-expanded={open === page}
             aria-label={`Page ${page}, show the quoted line`}
             onClick={() => setOpen(open === page ? null : page)}
-            className={`relative ml-1.5 rounded-[4px] after:absolute after:-inset-x-1 after:-inset-y-2 px-1.5 py-0.5 text-[15px] font-semibold whitespace-nowrap text-ink tabular-nums transition-colors ${
-              open === page ? "bg-marker" : "bg-marker/45 hover:bg-marker"
+            className={`relative ml-1.5 rounded border px-1.5 text-[13px] font-semibold whitespace-nowrap tabular-nums transition-colors after:absolute after:-inset-x-1 after:-inset-y-2 ${
+              open === page ? "gilded" : "border-edge text-accent hover:border-accent"
             }`}
           >
             p. {page}
@@ -42,7 +45,7 @@ function StatementView({ statement }: { statement: Statement }) {
         ))}
       </p>
       {open !== null && (
-        <div ref={quotes} className="mt-3 scroll-mb-40 space-y-3">
+        <div ref={quotes} className="mt-3 scroll-mb-40 space-y-3 lg:scroll-mb-4">
           {statement.evidence
             .filter((item) => item.page === open)
             .map((item) => (
@@ -66,18 +69,18 @@ function noAnswer(answer: ChatAnswer) {
 function AnswerView({ answer }: { answer: ChatAnswer }) {
   if (answer.outcome !== "answered")
     return (
-      <p className="flex max-w-[68ch] gap-3 text-[17px] leading-[1.65] text-muted">
-        <SearchX size={21} className="mt-1 shrink-0" aria-hidden />
+      <p className="flex max-w-[68ch] gap-2.5 leading-[1.65] text-muted">
+        <SearchX size={19} className="mt-1 shrink-0" aria-hidden />
         {noAnswer(answer)}
       </p>
     );
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {answer.statements.map((statement) => (
         <StatementView key={statement.text} statement={statement} />
       ))}
       {answer.removed > 0 && (
-        <p className="text-[15px] text-muted">
+        <p className="text-sm text-muted">
           {answer.removed === 1 ? "1 point was" : `${answer.removed} points were`} left out because no quote for{" "}
           {answer.removed === 1 ? "it" : "them"} could be confirmed.
         </p>
@@ -93,8 +96,8 @@ function Waiting() {
     return () => window.clearTimeout(timer);
   }, []);
   return (
-    <p className="flex items-center gap-3 text-[17px] text-muted">
-      <LoaderCircle size={20} className="shrink-0 animate-spin" aria-hidden />
+    <p className="flex items-center gap-2.5 text-muted">
+      <LoaderCircle size={17} className="shrink-0 animate-spin" aria-hidden />
       {slow ? "Still looking. Reading the whole paper can take up to a minute." : "Searching the paper"}
     </p>
   );
@@ -161,78 +164,63 @@ export function Chat({ id }: { id: string }) {
   const current = pending ?? failed?.question;
 
   return (
-    <div>
-      {loadError && (
-        <p role="alert" className="mt-8 text-[17px] text-alert">
-          {loadError}
-        </p>
-      )}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <h2 className="border-b border-line px-5 py-3 sm:px-6 xl:px-5 text-[1.35rem] leading-6 max-lg:sr-only">Ask this paper</h2>
+      <div className="relative min-h-0 flex-1 px-5 sm:px-6 lg:overflow-y-auto xl:px-5">
+        {loadError && (
+          <Problem alert className="py-5">
+            {loadError}
+          </Problem>
+        )}
 
-      {empty && (
-        <div className="pt-10 pb-6">
-          <h2 className="text-2xl font-semibold tracking-tight text-ink">Ask about this paper</h2>
-          <p className="mt-2 max-w-[62ch] text-[17px] leading-relaxed text-muted">
-            Answers come only from the paper, with the page for each point. If the paper doesn't cover your question,
-            you'll be told so.
-          </p>
-          <ul className="mt-6 space-y-1">
-            {SUGGESTIONS.map((suggestion) => (
-              <li key={suggestion}>
-                <button
-                  type="button"
-                  onClick={() => void ask(suggestion)}
-                  className="min-h-11 text-left text-[17px] font-medium text-teal underline decoration-teal/35 decoration-2 underline-offset-[6px] transition-colors hover:decoration-teal"
-                >
-                  {suggestion}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+        {empty && (
+          <div className="py-5">
+            <p className="max-w-[62ch] leading-relaxed text-muted">
+              Answers come only from the paper, with the page for each point. If the paper doesn't cover your question,
+              you'll be told so.
+            </p>
+            <ul className="mt-3">
+              {SUGGESTIONS.map((suggestion) => (
+                <li key={suggestion}>
+                  <button type="button" onClick={() => void ask(suggestion)} className="link min-h-11 text-left">
+                    {suggestion}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
-      <ol aria-live="polite">
-        {exchanges?.map((exchange, index) => (
-          <li
-            key={exchange.id}
-            ref={!current && index === exchanges.length - 1 ? latest : null}
-            className="scroll-mb-44 border-b border-rule py-8 last:border-b-0"
-          >
-            <h2 className="mb-4 max-w-[60ch] text-xl leading-snug font-semibold break-words text-ink">
-              {exchange.question}
-            </h2>
-            <AnswerView answer={exchange.answer} />
-          </li>
-        ))}
-        {current && (
-          <li ref={latest} className="scroll-mb-44 py-8">
-            <h2 className="mb-4 max-w-[60ch] text-xl leading-snug font-semibold break-words text-ink">{current}</h2>
-            {pending ? (
-              <Waiting />
-            ) : (
-              <div className="flex max-w-[68ch] gap-3 text-[17px] leading-relaxed text-alert">
-                <CircleAlert size={21} className="mt-1 shrink-0" aria-hidden />
-                <p>
+        <ol aria-live="polite" className="divide-y divide-line">
+          {exchanges?.map((exchange, index) => (
+            <li key={exchange.id} ref={!current && index === exchanges.length - 1 ? latest : null} className={EXCHANGE}>
+              <h3 className="mb-2.5 max-w-[60ch] leading-snug font-semibold break-words">{exchange.question}</h3>
+              <AnswerView answer={exchange.answer} />
+            </li>
+          ))}
+          {current && (
+            <li ref={latest} className={EXCHANGE}>
+              <h3 className="mb-2.5 max-w-[60ch] leading-snug font-semibold break-words">{current}</h3>
+              {pending ? (
+                <Waiting />
+              ) : (
+                <Problem>
                   {failed!.message}{" "}
-                  <button
-                    type="button"
-                    onClick={() => void ask(failed!.question)}
-                    className="font-semibold underline underline-offset-4"
-                  >
+                  <button type="button" onClick={() => void ask(failed!.question)} className="font-semibold underline underline-offset-4">
                     Ask again
                   </button>
-                </p>
-              </div>
-            )}
-          </li>
-        )}
-      </ol>
+                </Problem>
+              )}
+            </li>
+          )}
+        </ol>
+      </div>
 
-      <form onSubmit={submit} className="sticky bottom-0 border-t border-rule bg-white pt-4 pb-6">
-        <div className="flex items-end gap-3">
-          <label htmlFor="question" className="sr-only">
-            Your question
-          </label>
+      <form onSubmit={submit} className="sticky bottom-0 rounded-b-[9px] border-t border-line bg-[var(--fill)] px-5 pt-3.5 pb-4 sm:px-6 xl:px-5">
+        <label htmlFor="question" className="sr-only">
+          Your question
+        </label>
+        <div className="flex items-end gap-1.5 rounded-md border border-edge bg-panel p-1.5 transition-colors focus-within:border-accent focus-within:outline focus-within:outline-accent">
           <textarea
             id="question"
             ref={field}
@@ -242,18 +230,19 @@ export function Chat({ id }: { id: string }) {
             placeholder="Ask about this paper"
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={keyDown}
-            className="field-sizing-content max-h-40 min-h-12 min-w-0 flex-1 resize-none rounded-md border border-rule-strong px-4 py-[11px] text-[17px] leading-snug placeholder:text-muted"
+            className="field-sizing-content max-h-36 min-h-11 min-w-0 flex-1 resize-none px-2 py-2.5 leading-normal placeholder:text-muted focus-visible:outline-none"
           />
           <button
             type="submit"
             disabled={!draft.trim() || pending !== null}
-            className="inline-flex h-12 shrink-0 items-center gap-2 rounded-md bg-ink px-5 font-semibold text-white transition-colors hover:bg-ink-deep active:translate-y-px disabled:bg-muted/60"
+            aria-label="Ask"
+            title="Ask"
+            className="btn btn-primary size-11 rounded p-0"
           >
-            <SendHorizontal size={18} aria-hidden />
-            Ask
+            <ArrowUp size={18} aria-hidden />
           </button>
         </div>
-        <p className="mt-2.5 text-sm text-muted">Select a page number in an answer to see the line it came from.</p>
+        <p className="mt-2 text-[13px] text-muted">Select a page number in an answer to see the line it came from.</p>
       </form>
     </div>
   );

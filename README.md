@@ -6,11 +6,13 @@ Search arXiv or upload a PDF. An agent built with LangGraph then writes a report
 
 - **Overview:** the problem, method, dataset, results and limitations, each with the lines it came from.
 - **Review:** issues with their type, severity, page, quoted line and a suggested fix. arXiv papers also get a list of strengths.
-- **Chat:** answers with page citations. If the paper doesn't answer your question, it says so.
+- **Chat:** answers with page citations. If the paper doesn't answer your question, it says so. On a wide screen the chat stands beside the other two.
 
 Every quote is looked up in the paper before you see it. Quotes that aren't there are dropped, and a wrong page number is corrected.
 
-![The review tab listing nine issues, each with its severity, page, quoted line and suggested fix](docs/review.png)
+The switch at the top changes the colours: Light, Lunar (white gold on black, the default) or Dark.
+
+![A report in the Lunar colours: contents on the left, six issues with their pages, quoted lines and suggested fixes in the middle, and the chat on the right](docs/review.png)
 
 *The review of an invented paper with planted mistakes.*
 

@@ -17,6 +17,7 @@
     "vite": "^8.4.5"
   },
   "dependencies": {
+    "@fontsource-variable/bodoni-moda": "^6.0.0",
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@fontsource-variable/source-serif-4": "^6.0.1",
     "@tailwindcss/vite": "^4.3.5",

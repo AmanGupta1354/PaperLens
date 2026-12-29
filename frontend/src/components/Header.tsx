@@ -1,16 +1,26 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 
+import { Logo } from "./Logo";
+import { ThemeSwitch } from "./ThemeSwitch";
+
+/** On phones the links get a row of their own below the logo and the switch. */
 export function Header({ children }: { children?: ReactNode }) {
   return (
-    <header className="border-b border-rule">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
-        <Link to="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-ink">
-          <img src="/favicon.svg" alt="" width={26} height={26} />
-          PaperLens
-        </Link>
-        <nav className="flex items-center gap-1 text-[15px] font-medium sm:gap-3">{children}</nav>
+    <header className="flex flex-wrap items-center gap-x-4 px-[var(--side)] py-3">
+      <Logo />
+      {children && (
+        <nav
+          aria-label="Main"
+          className="ml-auto flex items-center gap-x-[clamp(1.25rem,3vw,2.2rem)] max-sm:order-1 max-sm:ml-0 max-sm:w-full max-sm:text-[15px]"
+        >
+          {children}
+        </nav>
+      )}
+      <div className={children ? "max-sm:ml-auto sm:ml-3" : "ml-auto"}>
+        <ThemeSwitch />
       </div>
     </header>
   );
 }
+
+export const navLink = "inline-flex min-h-11 items-center whitespace-nowrap transition-colors hover:text-accent-strong";

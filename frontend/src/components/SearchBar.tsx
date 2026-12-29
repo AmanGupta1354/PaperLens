@@ -14,10 +14,10 @@ export function SearchBar({ initial = "" }: { initial?: string }) {
 
   return (
     <form role="search" onSubmit={submit}>
-      <label htmlFor="arxiv-search" className="mb-2 block text-[15px] font-semibold text-ink">
+      <label htmlFor="arxiv-search" className="mb-1.5 block text-sm font-semibold">
         Search arXiv
       </label>
-      <div className="flex h-13 rounded-lg border border-rule-strong bg-white transition-colors focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/15">
+      <div className="flex gap-2.5">
         <input
           id="arxiv-search"
           type="search"
@@ -26,14 +26,11 @@ export function SearchBar({ initial = "" }: { initial?: string }) {
           onChange={(event) => setText(event.target.value)}
           placeholder="Topic, title, author or arXiv link"
           autoComplete="off"
-          className="min-w-0 flex-1 rounded-l-lg bg-transparent px-4 text-[17px] placeholder:text-muted focus-visible:outline-none"
+          className="h-12.5 min-w-0 flex-1 rounded-md border border-edge bg-deep px-4 transition-colors placeholder:text-muted hover:border-accent"
         />
-        <button
-          type="submit"
-          className="m-1 inline-flex shrink-0 items-center gap-2 rounded-md bg-ink px-4 text-base font-semibold text-white transition-colors hover:bg-ink-deep active:translate-y-px sm:px-5"
-        >
-          <Search size={19} aria-hidden />
-          Search
+        <button type="submit" className="btn btn-primary h-12.5 max-sm:px-3.5">
+          <Search size={18} aria-hidden />
+          <span className="max-sm:sr-only">Search</span>
         </button>
       </div>
     </form>

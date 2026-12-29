@@ -1,9 +1,10 @@
-import { CircleAlert, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { ApiError, searchArxiv, type SearchResult } from "../api";
-import { Header } from "../components/Header";
+import { Header, navLink } from "../components/Header";
+import { Problem } from "../components/Problem";
 import { Result } from "../components/Result";
 import { SearchBar } from "../components/SearchBar";
 
@@ -60,17 +61,17 @@ function useSearch(query: string) {
 
 function Skeleton() {
   return (
-    <div role="status" className="mt-10">
-      <p className="text-[17px] text-muted">Searching arXiv. It can take up to 20 seconds to answer.</p>
-      <div className="mt-7 animate-pulse" aria-hidden>
+    <div role="status">
+      <p className="mt-8 mb-4 text-muted">Searching arXiv. It can take up to 20 seconds to answer.</p>
+      <div className="framed animate-pulse divide-y divide-line px-5 sm:px-7" aria-hidden>
         {[0, 1, 2].map((row) => (
-          <div key={row} className="grid gap-x-8 gap-y-3 border-t border-rule py-8 md:grid-cols-[4rem_1fr]">
-            <div className="h-5 w-12 rounded bg-desk" />
+          <div key={row} className="grid gap-x-8 gap-y-3 py-7 md:grid-cols-[4.5rem_1fr]">
+            <div className="h-6 w-14 rounded bg-line" />
             <div>
-              <div className="h-6 w-3/5 rounded bg-desk" />
-              <div className="mt-3 h-4 w-2/5 rounded bg-desk" />
-              <div className="mt-5 h-4 w-11/12 rounded bg-desk" />
-              <div className="mt-2.5 h-4 w-10/12 rounded bg-desk" />
+              <div className="h-6 w-3/5 rounded bg-line" />
+              <div className="mt-3 h-4 w-2/5 rounded bg-line" />
+              <div className="mt-5 h-4 w-11/12 rounded bg-line" />
+              <div className="mt-2.5 h-4 w-10/12 rounded bg-line" />
             </div>
           </div>
         ))}
@@ -86,19 +87,19 @@ export function SearchPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <Header>
-        <Link to="/" className="rounded px-2 py-2 text-muted transition-colors hover:text-ink">
+        <Link to="/" className={navLink}>
           Upload a PDF
         </Link>
       </Header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 pt-10 pb-20 sm:px-8">
+      <main id="main" className="mx-auto w-full max-w-[72rem] flex-1 px-[var(--side)] pt-6 pb-16">
         <h1 className="sr-only">Search results</h1>
         <div className="max-w-2xl">
           <SearchBar key={query} initial={query} />
         </div>
         <Results key={`results-${query}`} query={query} />
       </main>
-      <footer className="border-t border-rule">
-        <p className="mx-auto max-w-5xl px-5 py-6 text-sm text-muted sm:px-8">
+      <footer>
+        <p className="mx-auto max-w-[72rem] px-[var(--side)] py-6 text-sm text-muted">
           Thank you to arXiv for use of its open access interoperability.
         </p>
       </footer>
@@ -113,20 +114,13 @@ function Results({ query }: { query: string }) {
     document.title = query ? `${query} | PaperLens` : "Search arXiv | PaperLens";
   }, [query]);
 
-  if (!query) return <p className="mt-8 text-[17px] text-muted">Type a topic, a title, an author or an arXiv link.</p>;
+  if (!query) return <p className="mt-8 text-muted">Type a topic, a title, an author or an arXiv link.</p>;
 
   if (error && !results)
     return (
-      <div role="alert" className="mt-10">
-        <p className="flex max-w-2xl gap-3 text-lg leading-relaxed text-alert">
-          <CircleAlert size={22} className="mt-1 shrink-0" aria-hidden />
-          {error}
-        </p>
-        <button
-          type="button"
-          onClick={retry}
-          className="mt-5 h-11 rounded-md border border-ink px-5 font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
-        >
+      <div role="alert" className="mt-9">
+        <Problem className="text-lg">{error}</Problem>
+        <button type="button" onClick={retry} className="btn mt-5">
           Search again
         </button>
       </div>
@@ -137,10 +131,10 @@ function Results({ query }: { query: string }) {
   if (!results.length)
     return (
       <div className="mt-10" role="status">
-        <h2 className="text-2xl font-semibold tracking-tight text-ink">arXiv has nothing for this search</h2>
-        <p className="mt-2 max-w-[62ch] text-[17px] leading-relaxed text-muted">
+        <h2 className="text-2xl">arXiv has nothing for this search</h2>
+        <p className="mt-2 max-w-[62ch] leading-relaxed text-muted">
           Check the spelling or try fewer words. If you have the paper as a file,{" "}
-          <Link to="/" className="font-semibold text-teal underline underline-offset-4">
+          <Link to="/" className="link underline">
             upload the PDF
           </Link>
           .
@@ -150,27 +144,22 @@ function Results({ query }: { query: string }) {
 
   return (
     <>
-      <p role="status" className="mt-9 mb-6 text-[17px] text-muted">
+      <p role="status" className="mt-8 mb-4 text-muted">
         {total === 1 ? "1 paper on arXiv" : `${total.toLocaleString("en")} papers on arXiv, best matches first`}
       </p>
-      <ol className="border-b border-rule">
+      <ol className="framed divide-y divide-line px-5 sm:px-7">
         {results.map((paper) => (
           <Result key={paper.id} paper={paper} />
         ))}
       </ol>
-      <div className="mt-8" aria-live="polite">
-        {error && (
-          <p className="mb-4 flex gap-2.5 text-[15px] font-medium text-alert">
-            <CircleAlert size={20} className="shrink-0" aria-hidden />
-            {error}
-          </p>
-        )}
+      <div className="mt-6" aria-live="polite">
+        {error && <Problem className="mb-4 text-[15px]">{error}</Problem>}
         {next !== null && (
           <button
             type="button"
             disabled={loadingMore}
             onClick={more}
-            className="inline-flex h-11 items-center gap-2 rounded-md border border-ink px-5 font-semibold text-ink transition-colors hover:bg-ink hover:text-white disabled:opacity-70"
+            className="btn"
           >
             {loadingMore && <LoaderCircle size={18} className="animate-spin" aria-hidden />}
             {loadingMore ? "Loading" : "Show more papers"}

@@ -1,0 +1,96 @@
+/* The three colour themes. The switch in the header sets data-theme on <html>, and src/theme.ts remembers it.
+   Every colour has one meaning: accent is for actions and quoted lines, coral for serious issues, amber for warnings,
+   mint for things that are done or good. */
+:root {
+  /* Lunar: a white-gold moon on deep black. */
+  --bg: #050504;
+  --panel: #0d0b07;
+  --panel-deep: #000000;
+  --line: #332b18;
+  --edge: #9c834a; /* borders of form fields need more contrast than --line has */
+  --text: #faf6ea;
+  --muted: #b8ae98;
+  --accent: #f3da94;
+  --accent-strong: #fff3cf;
+  --on-accent: #171204;
+  --amber: #ffb65c;
+  --coral: #ff9184;
+  --mint: #97d8b1;
+  --frame: linear-gradient(135deg, #fff6d9, #d8b45f 16%, #7c6329 42%, #5b491f 64%, #c9a24c 88%, #fff0c4);
+  --frame-glow: 0 0 46px -14px rgb(243 208 122 / 0.4);
+  --on-button: #171204;
+  --button: linear-gradient(172deg, #fff5d6, #f2d88f 52%, #dfba63);
+  --button-hover: linear-gradient(172deg, #fffaf0, #fbe8b4 52%, #edcd7f);
+  --mark: rgb(243 205 112 / 0.27);
+  --mark-text: #fff3cf;
+  --veil-strength: 82%; /* how much of the background is hidden behind text */
+  --beam: #ffe3a0; /* the light that scans the pages */
+  color-scheme: dark;
+}
+:root[data-theme="dark"] {
+  /* Dark: the same night without the gold, in silver. */
+  --bg: #0a0a0c;
+  --panel: #141417;
+  --panel-deep: #050506;
+  --line: #2b2b31;
+  --edge: #767680;
+  --text: #f2f2f5;
+  --muted: #a8a8b2;
+  --accent: #d5dbe6;
+  --accent-strong: #ffffff;
+  --on-accent: #101217;
+  --frame: linear-gradient(135deg, #eef1f6, #8d93a0 18%, #454852 50%, #3a3d46 68%, #9aa0ad);
+  --frame-glow: none;
+  --on-button: #101217;
+  --button: linear-gradient(172deg, #f1f4f9, #cfd6e2 60%, #b9c2d2);
+  --button-hover: linear-gradient(172deg, #ffffff, #e4e9f2 60%, #cfd6e4);
+  --mark: rgb(208 218 236 / 0.2);
+  --mark-text: #ffffff;
+  --veil-strength: 80%;
+  --beam: #dfe6f2;
+}
+:root[data-theme="light"] {
+  /* Light: pearl paper with a gilt edge. */
+  --bg: #f7f5ef;
+  --panel: #fefdfa;
+  --panel-deep: #eeebe2;
+  --line: #ddd7c8;
+  --edge: #857b62;
+  --text: #1d1a13;
+  --muted: #5f594b;
+  --accent: #795b00;
+  --accent-strong: #523d00;
+  --on-accent: #ffffff;
+  --amber: #7d5200;
+  --coral: #ac3427;
+  --mint: #23653f;
+  --frame: linear-gradient(135deg, #e6c876, #b8913a 20%, #d9c48f 48%, #cdb476 66%, #a9832f);
+  --frame-glow: 0 10px 34px -22px rgb(94 72 18 / 0.55);
+  --on-button: #1d1604;
+  --button: linear-gradient(172deg, #fbe9b5, #ecc968 55%, #d8ad45);
+  --button-hover: linear-gradient(172deg, #fff2cb, #f4d57f 55%, #e2b954);
+  --mark: #ffe38f;
+  --mark-text: #1d1a13;
+  --veil-strength: 60%;
+  --beam: #c79a3c;
+  color-scheme: light;
+}
+
+/* One theme fades into the next. The browser fades a picture of the whole page, so it's smooth on long pages too.
+   Only the switch is left out of the picture: its glass slides. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.45s;
+}
+.theme-switch {
+  view-transition-name: theme-switch;
+}
+::view-transition-old(theme-switch) {
+  display: none;
+}
+::view-transition-new(theme-switch) {
+  animation: none;
+}

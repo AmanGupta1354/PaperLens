@@ -1,8 +1,9 @@
-import { ArrowRight, CircleAlert, Download, LoaderCircle } from "lucide-react";
+import { ArrowRight, Download, LoaderCircle } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { analyzeArxiv, ApiError, type SearchResult } from "../api";
+import { Problem } from "./Problem";
 
 const NAMES_SHOWN = 4;
 
@@ -29,7 +30,7 @@ function Abstract({ text }: { text: string }) {
 
   return (
     <>
-      <p ref={paragraph} className={`mt-3 max-w-[75ch] font-paper text-[16.5px] leading-[1.65] ${open ? "" : "line-clamp-3"}`}>
+      <p ref={paragraph} className={`mt-3 max-w-[82ch] font-paper leading-[1.65] ${open ? "" : "line-clamp-3"}`}>
         {text}
       </p>
       {cut && (
@@ -37,7 +38,7 @@ function Abstract({ text }: { text: string }) {
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-ml-1 px-1 py-2 text-[15px] font-semibold text-teal underline-offset-4 hover:underline"
+          className="link py-2 text-sm"
         >
           {open ? "Show less" : "Read the full abstract"}
         </button>
@@ -65,21 +66,21 @@ export function Result({ paper }: { paper: SearchResult }) {
   }
 
   return (
-    <li className="grid gap-x-8 gap-y-1 border-t border-rule py-8 md:grid-cols-[4rem_1fr]">
-      <p className="text-[17px] font-semibold text-teal tabular-nums md:pt-0.5">
+    <li className="grid gap-x-8 gap-y-1 py-7 md:grid-cols-[4.5rem_1fr]">
+      <p className="font-heading text-[1.6rem] leading-tight text-accent">
         <span className="sr-only">Published in </span>
         {paper.year}
       </p>
       <article className="min-w-0">
-        <h2 className="max-w-[52ch] font-paper text-[1.35rem] leading-snug font-semibold break-words text-ink">{paper.title}</h2>
-        <p className="mt-1.5 max-w-[75ch] text-[15px] text-muted">{authorLine(paper.authors)}</p>
+        <h2 className="max-w-[60ch] font-paper text-[1.35rem] leading-snug font-semibold break-words">{paper.title}</h2>
+        <p className="mt-1.5 max-w-[75ch] text-sm text-muted">{authorLine(paper.authors)}</p>
         <Abstract text={paper.abstract} />
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-3">
           <button
             type="button"
             disabled={sending}
             onClick={send}
-            className="inline-flex h-11 items-center gap-2 rounded-md bg-ink px-5 font-semibold text-white transition-colors hover:bg-ink-deep active:translate-y-px disabled:opacity-80"
+            className="btn btn-primary"
           >
             {sending ? "Sending" : "Send to Agent"}
             {sending ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : <ArrowRight size={18} aria-hidden />}
@@ -89,7 +90,7 @@ export function Result({ paper }: { paper: SearchResult }) {
             href={paper.pdf_url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-11 items-center gap-2 rounded-md border border-rule-strong px-5 font-semibold text-ink transition-colors hover:border-ink"
+            className="btn"
           >
             <Download size={18} aria-hidden />
             Download PDF
@@ -99,18 +100,13 @@ export function Result({ paper }: { paper: SearchResult }) {
             href={paper.page_url}
             target="_blank"
             rel="noreferrer"
-            className="px-1 py-2 text-[15px] text-muted underline-offset-4 hover:text-ink hover:underline"
+            className="px-1 py-2 text-sm text-muted underline-offset-4 hover:text-accent-strong hover:underline"
           >
             arXiv:{paper.id}v{paper.version}
           </a>
         </div>
         <div aria-live="polite">
-          {error && (
-            <p className="mt-3 flex gap-2.5 text-[15px] leading-snug font-medium text-alert">
-              <CircleAlert size={20} className="shrink-0" aria-hidden />
-              {error}
-            </p>
-          )}
+          {error && <Problem className="mt-3 text-[15px]">{error}</Problem>}
         </div>
       </article>
     </li>

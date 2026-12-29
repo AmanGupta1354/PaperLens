@@ -1,31 +1,50 @@
+import { BookOpenText, Library, MessageSquareText, SearchCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { getConfig, type Config } from "../api";
-import { Header } from "../components/Header";
+import { Header, navLink } from "../components/Header";
+import { Layers } from "../components/Layers";
 import { SearchBar } from "../components/SearchBar";
-import { Specimen } from "../components/Specimen";
 import { UploadZone } from "../components/UploadZone";
+
+const OFFERS = [
+  { Icon: BookOpenText, name: "Overview", text: "Problem, method, dataset, results and limitations, each with the lines behind it." },
+  { Icon: SearchCheck, name: "Review", text: "Six checks look for mistakes, and every issue comes with a suggested fix." },
+  { Icon: MessageSquareText, name: "Chat", text: "Answers that name their pages. If the paper doesn't say, you're told so." },
+  { Icon: Library, name: "arXiv search", text: "Find a paper by topic, title or author, then send it to the agent." },
+];
 
 const STAGES = [
   {
-    name: "Reads the pages",
+    name: "It reads the pages",
     text: "A paper from arXiv is downloaded first. PaperLens pulls out the text and finds the sections. A scan with no readable text is turned away with a clear message.",
   },
   {
-    name: "Answers five questions",
+    name: "It answers five questions",
     text: "What problem does the paper tackle? What did the authors do, and with what data? What did they find, and what do they admit is weak?",
   },
   {
-    name: "Looks for mistakes",
-    text: "Six checks cover missing sections, references, numbers that don't match the tables, unclear writing, unsupported claims and methodology. Each issue comes with a suggested fix. For arXiv papers, you also see what the paper does well.",
+    name: "It looks for mistakes",
+    text: "The checks cover missing sections, references, numbers that don't match the tables, unclear writing, unsupported claims and methodology. For arXiv papers, you also see what the paper does well.",
   },
   {
-    name: "Checks its own quotes",
+    name: "It checks its own quotes",
     text: "Every quote is looked up on the page it cites. If the words aren't there, the quote is removed before you see it.",
   },
   {
-    name: "Takes your questions",
-    text: "Ask anything about the paper in the Chat tab. Each answer names its pages. If the paper doesn't cover your question, you're told so instead of getting a guess.",
+    name: "You ask the rest",
+    text: "Ask anything about the paper in the chat. If the paper doesn't cover your question, you're told so instead of getting a guess.",
+  },
+];
+
+const PRIVACY = [
+  {
+    name: "Your files",
+    text: "The PDF is deleted as soon as its analysis ends. The extracted text, the report and your chat are kept so you can come back to them, and only this browser can open them. If you clear your cookies, you lose access.",
+  },
+  {
+    name: "arXiv papers",
+    text: "These papers are public, so their reports are shared: anyone here who picks the same version gets the same report. Your chat about it stays private to this browser. Your search words are sent to arXiv.",
   },
 ];
 
@@ -45,69 +64,87 @@ export function Home() {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <>
       <Header>
-        <a href="#how" className="rounded px-2 py-2 text-muted transition-colors hover:text-ink">
+        <a href="#how" className={navLink}>
           How it works
         </a>
-        <a href="#privacy" className="rounded px-2 py-2 text-muted transition-colors hover:text-ink">
+        <a href="#privacy" className={navLink}>
           Your files
         </a>
       </Header>
 
-      <main className="flex-1">
-        <section className="bg-desk">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-5 py-12 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-20">
-            <div>
-              <h1 className="max-w-[15ch] text-[2.6rem] leading-[1.06] font-semibold tracking-[-0.025em] text-ink sm:text-[3.4rem]">
-                Know what a paper says, and which page says it
-              </h1>
-              <p className="mt-5 mb-8 max-w-[52ch] text-lg leading-relaxed text-body">
-                Find a paper on arXiv or upload your own. PaperLens sums up its problem, method, dataset, results and
-                limitations, and shows the lines each point came from. It also reviews the paper and answers your questions.
-              </p>
+      <main id="main">
+        <section className="grid grid-cols-1 items-center overflow-x-clip gap-x-[clamp(1rem,4vw,4rem)] gap-y-8 px-[var(--side)] pt-6 pb-8 lg:min-h-[calc(100dvh-14.5rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)] lg:pt-0">
+          <div>
+            <h1 className="max-w-[11ch] text-[clamp(2.9rem,5.6vw,5.4rem)] leading-[1.02] tracking-[-0.015em]">
+              Know which page says it.
+            </h1>
+            <p className="mt-5 mb-7 max-w-[36rem] text-lg">
+              Find a paper on arXiv or upload your own. PaperLens sums it up, looks for its mistakes and answers your
+              questions, with the lines from the paper behind every point.
+            </p>
+            <div className="max-w-[38rem]">
               <SearchBar />
-              <p className="mt-6 mb-2 text-[15px] font-semibold text-ink">Or use your own file</p>
+              <p className="mt-5 mb-1.5 text-sm font-semibold">Or use your own file</p>
               <UploadZone config={config} configError={configError} />
             </div>
-            <Specimen />
           </div>
+          <Layers />
         </section>
 
-        <section id="how" className="mx-auto max-w-6xl scroll-mt-6 px-5 py-16 sm:px-8 lg:py-24">
-          <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-            <h2 className="max-w-[14ch] text-3xl leading-tight font-semibold tracking-tight text-ink">
-              What happens to your paper
-            </h2>
-            <ol>
-              {STAGES.map((stage) => (
-                <li
-                  key={stage.name}
-                  className="grid gap-x-8 gap-y-1.5 border-t border-rule py-6 first:border-t-0 first:pt-0 sm:grid-cols-[13rem_1fr]"
-                >
-                  <h3 className="text-lg font-semibold text-ink">{stage.name}</h3>
-                  <p className="max-w-[60ch] leading-relaxed text-muted">{stage.text}</p>
-                </li>
-              ))}
-            </ol>
+        <ul className="mx-[var(--side)] grid border-t border-line sm:grid-cols-2 lg:grid-cols-4">
+          {OFFERS.map(({ Icon, name, text }) => (
+            <li
+              key={name}
+              className="flex gap-3 border-line py-5 max-sm:border-b sm:border-l sm:px-5 sm:pb-7 sm:max-lg:odd:border-l-0 sm:max-lg:odd:pl-0 lg:first:border-l-0 lg:first:pl-0"
+            >
+              <Icon size={20} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+              <div>
+                <h2 className="font-sans text-base leading-[1.4] font-semibold">{name}</h2>
+                <p className="text-sm text-muted">{text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <section
+          id="how"
+          className="grid gap-x-[clamp(2rem,6vw,6rem)] gap-y-8 bg-deep px-[var(--side)] pt-[clamp(4rem,9vw,7rem)] pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]"
+        >
+          <div>
+            <h2 className="text-[clamp(2.1rem,3.6vw,3.2rem)]">How it works</h2>
+            <p className="mt-4 max-w-[26rem] text-muted">
+              An AI model writes the report, so it can miss mistakes and raise false ones. That's why each point shows its
+              page: you can check it yourself.
+            </p>
           </div>
+          <ol>
+            {STAGES.map((stage, index) => (
+              <li key={stage.name} className="grid grid-cols-[3.2rem_minmax(0,1fr)] border-t border-line py-5">
+                <span aria-hidden className="font-heading text-[1.9rem] leading-none text-accent">
+                  {index + 1}
+                </span>
+                <div>
+                  <h3 className="text-lg leading-[1.4] font-semibold">{stage.name}</h3>
+                  <p className="max-w-[62ch] text-muted">{stage.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </section>
       </main>
 
-      <footer id="privacy" className="scroll-mt-6 bg-ink text-white">
-        <div className="mx-auto grid max-w-6xl gap-x-16 gap-y-4 px-5 py-12 sm:px-8 lg:grid-cols-[1fr_1.6fr]">
-          <h2 className="text-xl font-semibold">Your files</h2>
-          <p className="max-w-[65ch] leading-relaxed text-white/85">
-            The PDF is deleted as soon as its analysis ends. The extracted text, the report and your chat are kept so you can come
-            back to them, and only this browser can open them. If you clear your cookies, you lose access.
-          </p>
-          <h2 className="text-xl font-semibold">arXiv papers</h2>
-          <p className="max-w-[65ch] leading-relaxed text-white/85">
-            These papers are public, so their reports are shared: anyone here who picks the same version gets the same report.
-            Your chat about it stays private to this browser. Your search words are sent to arXiv.
-          </p>
+      <footer id="privacy" className="bg-deep px-[var(--side)] pb-12">
+        <div className="grid gap-x-[clamp(2rem,6vw,6rem)] gap-y-8 border-t border-line pt-10 md:grid-cols-2">
+          {PRIVACY.map(({ name, text }) => (
+            <div key={name}>
+              <h2 className="text-2xl">{name}</h2>
+              <p className="mt-2.5 max-w-[62ch] text-[15px] leading-relaxed text-muted">{text}</p>
+            </div>
+          ))}
         </div>
       </footer>
-    </div>
+    </>
   );
 }

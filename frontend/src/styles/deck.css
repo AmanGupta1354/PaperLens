@@ -1,0 +1,128 @@
+/* Pages of the paper as a deck of cards, shown while the agent works. */
+.deck {
+  position: relative;
+  max-width: 40rem;
+  height: 24rem;
+  margin-top: 7.2rem; /* room for the pages behind */
+}
+.deck-page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 1.7rem clamp(1.4rem, 6%, 2.6rem) 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  transform-origin: top;
+  transition: transform 0.85s cubic-bezier(0.3, 0.7, 0.25, 1);
+}
+.deck-0 {
+  z-index: 5;
+  border-color: transparent;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    var(--frame) border-box;
+  box-shadow: var(--frame-glow);
+}
+.deck-1 {
+  z-index: 4;
+  transform: translateY(-1.6rem) scale(0.965);
+}
+.deck-2 {
+  z-index: 3;
+  transform: translateY(-3.1rem) scale(0.93);
+}
+.deck-3 {
+  z-index: 2;
+  transform: translateY(-4.5rem) scale(0.895);
+}
+.deck-4 {
+  z-index: 1;
+  transform: translateY(-5.8rem) scale(0.86);
+}
+/* Lines of text without the words: the server says which step it's on, not which line. */
+.deck-line {
+  height: 0.5rem;
+  margin-top: 0.85rem;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 26%, transparent);
+}
+.deck-heading {
+  width: 46%;
+  height: 0.8rem;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+/* Only the page in front gets marked, as the light passes. */
+:is(.deck-0, .deck-leaves) .deck-marked {
+  background: linear-gradient(var(--accent), var(--accent)) 0 0 / 100% 100% no-repeat, color-mix(in srgb, var(--muted) 26%, transparent);
+}
+.deck-number {
+  position: absolute;
+  right: 0;
+  bottom: 1rem;
+  left: 0;
+  color: var(--muted);
+  font-family: var(--font-paper);
+  font-size: 0.875rem;
+  text-align: center;
+}
+/* The part below the line hasn't been swept yet, so it's darker. */
+.deck-beam {
+  position: absolute;
+  inset: 0;
+  border-top: 2px solid var(--beam);
+  background: color-mix(in srgb, var(--panel-deep) 50%, transparent);
+  box-shadow: 0 -10px 34px 4px color-mix(in srgb, var(--beam) 45%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deck-beam {
+    animation: sweep 2.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) forwards;
+  }
+  .deck-0 .deck-marked {
+    animation: mark 0.5s ease-out both;
+    animation-delay: calc(1.4s + var(--row) * 0.1s);
+  }
+  .deck-leaves {
+    animation: fly 0.85s cubic-bezier(0.45, 0.05, 0.4, 1) forwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-beam {
+    display: none;
+  }
+}
+@keyframes sweep {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(101%);
+  }
+}
+@keyframes mark {
+  from {
+    background-size: 0% 100%, auto;
+  }
+}
+@keyframes fly {
+  0% {
+    z-index: 6;
+    transform: none;
+  }
+  46% {
+    z-index: 6;
+    transform: translate(58%, -4%) rotate(7deg) scale(0.94);
+  }
+  47% {
+    z-index: 0;
+  }
+  100% {
+    z-index: 0;
+    transform: translateY(-5.8rem) scale(0.86);
+  }
+}
+@media (max-width: 1023px) {
+  .deck {
+    height: 19rem;
+  }
+}

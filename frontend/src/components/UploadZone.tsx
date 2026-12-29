@@ -1,8 +1,9 @@
-import { CircleAlert, FileUp, LoaderCircle } from "lucide-react";
+import { FileUp, LoaderCircle } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { analyzeFile, ApiError, type Config } from "../api";
+import { Problem } from "./Problem";
 
 function privacyNote(providers: Config["providers"]) {
   if (providers.every((provider) => provider.local)) return "Your paper stays on this computer.";
@@ -63,24 +64,24 @@ export function UploadZone({ config, configError }: { config: Config | null; con
           if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false);
         }}
         onDrop={drop}
-        className={`flex flex-col items-start gap-4 rounded-lg border-2 border-dashed p-5 transition-colors sm:flex-row sm:items-center ${
-          dragging ? "border-teal bg-white" : "border-rule-strong bg-white/60"
+        className={`flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border border-dashed p-3 transition-colors ${
+          dragging ? "border-accent bg-panel" : "border-edge bg-page/70"
         }`}
       >
         <button
           type="button"
           disabled={uploading !== null}
           onClick={() => input.current?.click()}
-          className="inline-flex h-12 shrink-0 items-center gap-2.5 rounded-md border border-ink bg-white px-6 text-base font-semibold text-ink transition-colors hover:bg-ink hover:text-white active:translate-y-px disabled:opacity-80"
+          className="btn"
         >
           {uploading ? (
-            <LoaderCircle size={20} className="animate-spin" aria-hidden />
+            <LoaderCircle size={18} className="animate-spin" aria-hidden />
           ) : (
-            <FileUp size={20} aria-hidden />
+            <FileUp size={18} aria-hidden />
           )}
           {uploading ? "Uploading" : "Upload PDF"}
         </button>
-        <p className="min-w-0 text-[15px] leading-snug text-balance text-muted">
+        <p className="min-w-0 text-sm text-balance text-muted">
           {uploading ? (
             <span className="break-all">{uploading}</span>
           ) : (
@@ -104,15 +105,10 @@ export function UploadZone({ config, configError }: { config: Config | null; con
       </div>
 
       <div aria-live="polite">
-        {problem && (
-          <p className="mt-4 flex gap-2.5 text-[15px] leading-snug font-medium text-alert">
-            <CircleAlert size={20} className="shrink-0" aria-hidden />
-            {problem}
-          </p>
-        )}
+        {problem && <Problem className="mt-3 text-[15px]">{problem}</Problem>}
       </div>
       {config && !noModel && (
-        <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted">{privacyNote(config.providers)}</p>
+        <p className="mt-3 max-w-[66ch] text-sm leading-normal text-muted">{privacyNote(config.providers)}</p>
       )}
     </div>
   );
