@@ -10,7 +10,7 @@ from app.agent.checks import Finding, Strength
 from app.agent.checks.strengths import without_conflicts
 from app.db import Database
 from app.llm.providers import ProviderError
-from tests.client import upload, wait
+from tests.client import sign_up, upload, wait
 from tests.fake_arxiv import FakeArxiv, entry, feed
 from tests.fakes import GOOD_OVERVIEW, FakeProvider, chat_reply, claim, methodology, ruling, strength
 from tests.sample_paper import SOUND, build_paper, build_scan
@@ -96,6 +96,14 @@ def test_send_to_agent_makes_a_full_report(start, tmp_path):
     assert "never follow" in system and "GaugeNet" not in system and "<paper_" in user
 
 
+@pytest.mark.parametrize("pasted", ["https://arxiv.org/abs/2101.00001v2", " arxiv.org/pdf/2101.00001v2.pdf ", "arXiv:2101.00001v2"])
+def test_a_pasted_link_starts_the_paper(start, pasted):
+    client, arxiv = start()
+    status = wait(client, send(client, pasted).json()["id"])
+    assert status["status"] == "done" and status["filename"] == "arXiv:2101.00001v2"
+    assert all(url.startswith(("https://arxiv.org/", "https://export.arxiv.org/")) for url in map(str, arxiv.urls))
+
+
 def test_uploads_get_no_strengths(start, pdf):
     client, _ = start()
     status = wait(client, upload(client, pdf.content).json()["id"])
@@ -108,9 +116,9 @@ def test_the_same_version_is_analysed_once_for_everyone(start):
     client, arxiv = start()
     first = send(client).json()["id"]
     wait(client, first)
-    client.cookies.clear()  # another person
+    sign_up(client, "another@example.com")
     assert send(client).json()["id"] == first and len(pdf_requests(arxiv)) == 1
-    client.cookies.clear()
+    sign_up(client, "third@example.com")  # only has the link
     assert client.get(f"/report/{first}").status_code == 200 and client.get(f"/status/{first}").status_code == 200
 
 
@@ -174,7 +182,7 @@ def test_scans_are_explained(start, tmp_path):
     assert "OCR" in wait(client, send(client).json()["id"])["error"]
 
 
-@pytest.mark.parametrize("arxiv_id", ["../../etc/passwd", "https://evil.com/a.pdf", "1706.03762v2/../x", "hello", "https://arxiv.org/abs/2101.00001"])
+@pytest.mark.parametrize("arxiv_id", ["../../etc/passwd", "https://evil.com/a.pdf", "1706.03762v2/../x", "hello", "https://evil.com/arxiv.org/abs/2101.00001", "https://arxiv.org.evil.com/abs/2101.00001"])
 def test_bad_ids_never_reach_arxiv(start, arxiv_id):
     client, arxiv = start()
     response = send(client, arxiv_id)
@@ -199,23 +207,25 @@ def test_chats_on_a_shared_report_stay_private(start):
     wait(client, analysis_id)
     visitors = []
     for name in ("first", "second"):
-        client.cookies.clear()  # someone who only has the link
+        sign_up(client, f"{name}@example.com")  # someone who only has the link
         assert client.get(f"/chat/{analysis_id}").json()["messages"] == []
         assert client.post(f"/chat/{analysis_id}", json={"question": f"What did the {name} find?"}).status_code == 200
-        visitors.append(client.cookies["paperlens_session"])
+        visitors.append([paper["id"] for paper in client.get("/papers").json()["papers"]])
         messages = client.get(f"/chat/{analysis_id}").json()["messages"]
         assert [message["question"] for message in messages] == [f"What did the {name} find?"]
-    assert visitors[0] != visitors[1]
+    assert visitors == [[analysis_id], [analysis_id]]  # asking a question puts it on their list
 
 
-def test_uploads_stay_private_without_a_cookie(start, pdf):
+def test_nothing_is_open_without_signing_in(start, pdf):
     client, _ = start()
     analysis_id = upload(client, pdf.content).json()["id"]
     wait(client, analysis_id)
     client.cookies.clear()
     for path in ("status", "report", "chat"):
-        assert client.get(f"/{path}/{analysis_id}").status_code == 404
-    assert client.post(f"/chat/{analysis_id}", json={"question": "What is it?"}).status_code == 404
+        assert client.get(f"/{path}/{analysis_id}").status_code == 401
+    assert client.post(f"/chat/{analysis_id}", json={"question": "What is it?"}).status_code == 401
+    assert client.get("/search", params={"q": "flood"}).status_code == 401 and client.get("/papers").status_code == 401
+    assert send(client).status_code == 401 and upload(client, pdf.content).status_code == 401
 
 
 def test_the_report_never_praises_what_it_criticises(start):

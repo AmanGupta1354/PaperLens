@@ -36,8 +36,26 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     qdrant_url: str = ""
 
+    # Per person and day. 0 means no limit.
+    daily_papers: int = 10
+    daily_questions: int = 60
+    allow_sign_ups: bool = True
+
+    # Where people open PaperLens. The links in emails start with it.
+    public_url: str = "http://localhost:8080"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_tls: bool = True
+    mail_from: str = ""
+
     data_dir: Path = Path("data")
     cookie_secure: bool = False
+
+    @property
+    def mail_ready(self) -> bool:
+        return bool(self.smtp_host)
 
     @property
     def data_path(self) -> Path:

@@ -3,6 +3,17 @@
 import time
 
 
+PASSWORD = "rain-gauge-forecast"
+
+
+def sign_up(client, email="ada@example.com", password=PASSWORD):
+    """Continue as a new person."""
+    client.cookies.clear()
+    response = client.post("/auth/sign-up", json={"email": email, "password": password})
+    assert response.status_code == 201, response.text
+    return response
+
+
 def upload(client, content: bytes, name="paper.pdf"):
     return client.post("/analyze", files={"file": (name, content, "application/pdf")})
 

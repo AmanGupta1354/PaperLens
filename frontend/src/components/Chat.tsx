@@ -1,7 +1,7 @@
 import { ArrowUp, LoaderCircle, SearchX } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { ApiError, askQuestion, getChat, type ChatAnswer, type Exchange, type Statement } from "../api";
+import { askQuestion, getChat, messageOf, type ChatAnswer, type Exchange, type Statement } from "../api";
 import { Problem } from "./Problem";
 import { Quote } from "./Quote";
 
@@ -141,7 +141,7 @@ export function Chat({ id }: { id: string }) {
     } catch (error) {
       setFailed({
         question,
-        message: error instanceof ApiError ? error.message : "The question couldn't be sent. Try again.",
+        message: messageOf(error, "The question couldn't be sent. Try again."),
       });
     }
     setPending(null);

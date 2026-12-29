@@ -1,11 +1,11 @@
 import { BookOpenText, Library, MessageSquareText, SearchCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { Link } from "react-router-dom";
 
-import { getConfig, type Config } from "../api";
+import { HOME, useAuth } from "../auth";
 import { Header, navLink } from "../components/Header";
 import { Layers } from "../components/Layers";
-import { SearchBar } from "../components/SearchBar";
-import { UploadZone } from "../components/UploadZone";
+import { useConfig } from "../useConfig";
 
 const OFFERS = [
   { Icon: BookOpenText, name: "Overview", text: "Problem, method, dataset, results and limitations, each with the lines behind it." },
@@ -40,27 +40,50 @@ const STAGES = [
 const PRIVACY = [
   {
     name: "Your files",
-    text: "The PDF is deleted as soon as its analysis ends. The extracted text, the report and your chat are kept so you can come back to them, and only this browser can open them. If you clear your cookies, you lose access.",
+    text: "The PDF is deleted as soon as its analysis ends. The extracted text, the report and your questions are kept in your account until you delete them. Other people here can't open them.",
   },
   {
     name: "arXiv papers",
-    text: "These papers are public, so their reports are shared: anyone here who picks the same version gets the same report. Your chat about it stays private to this browser. Your search words are sent to arXiv.",
+    text: "These papers are public, so their reports are shared: anyone here who opens the same version gets the same report. Your questions about it stay private. Your search words are sent to arXiv.",
+  },
+  {
+    name: "Your account",
+    text: "PaperLens keeps your email address, and your password only as a code that can't be turned back. You can delete your account at any time, with everything that belongs only to you.",
   },
 ];
 
-export function Home() {
-  const [config, setConfig] = useState<Config | null>(null);
-  const [configError, setConfigError] = useState<string | null>(null);
+function Start() {
+  const { user } = useAuth();
+  const { config } = useConfig();
+  const main = "btn btn-primary h-12.5 px-6 text-[1.05rem]";
+  if (user)
+    return (
+      <Link to={HOME} className={main}>
+        Open your papers
+      </Link>
+    );
+  if (config?.sign_ups === false)
+    return (
+      <Link to="/sign-in" className={main}>
+        Sign in
+      </Link>
+    );
+  return (
+    <>
+      <Link to="/sign-up" className={main}>
+        Create an account
+      </Link>
+      <Link to="/sign-in" className="btn h-12.5 px-6 text-[1.05rem]">
+        Sign in
+      </Link>
+    </>
+  );
+}
 
+export function Home() {
+  const { user } = useAuth();
   useEffect(() => {
     document.title = "PaperLens";
-    const controller = new AbortController();
-    getConfig(controller.signal)
-      .then(setConfig)
-      .catch((error) => {
-        if (!controller.signal.aborted) setConfigError(error.message);
-      });
-    return () => controller.abort();
   }, []);
 
   return (
@@ -70,8 +93,13 @@ export function Home() {
           How it works
         </a>
         <a href="#privacy" className={navLink}>
-          Your files
+          Privacy
         </a>
+        {!user && (
+          <Link to="/sign-in" className={navLink}>
+            Sign in
+          </Link>
+        )}
       </Header>
 
       <main id="main">
@@ -80,14 +108,12 @@ export function Home() {
             <h1 className="max-w-[11ch] text-[clamp(2.9rem,5.6vw,5.4rem)] leading-[1.02] tracking-[-0.015em]">
               Know which page says it.
             </h1>
-            <p className="mt-5 mb-7 max-w-[36rem] text-lg">
-              Find a paper on arXiv or upload your own. PaperLens sums it up, looks for its mistakes and answers your
+            <p className="mt-5 mb-8 max-w-[36rem] text-lg">
+              Paste an arXiv link or upload a PDF. PaperLens sums the paper up, looks for its mistakes and answers your
               questions, with the lines from the paper behind every point.
             </p>
-            <div className="max-w-[38rem]">
-              <SearchBar />
-              <p className="mt-5 mb-1.5 text-sm font-semibold">Or use your own file</p>
-              <UploadZone config={config} configError={configError} />
+            <div className="flex flex-wrap gap-3">
+              <Start />
             </div>
           </div>
           <Layers />
@@ -136,7 +162,7 @@ export function Home() {
       </main>
 
       <footer id="privacy" className="bg-deep px-[var(--side)] pb-12">
-        <div className="grid gap-x-[clamp(2rem,6vw,6rem)] gap-y-8 border-t border-line pt-10 md:grid-cols-2">
+        <div className="grid gap-x-[clamp(2rem,4vw,4rem)] gap-y-8 border-t border-line pt-10 md:grid-cols-3">
           {PRIVACY.map(({ name, text }) => (
             <div key={name}>
               <h2 className="text-2xl">{name}</h2>

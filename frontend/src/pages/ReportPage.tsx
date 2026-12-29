@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { ApiError, getReport, getStatus, type Report, type Status } from "../api";
+import { ApiError, getReport, getStatus, messageOf, type Report, type Status } from "../api";
+import { HOME } from "../auth";
 import { Header, navLink } from "../components/Header";
 import { PageDeck } from "../components/PageDeck";
 import { PaperDetails } from "../components/PaperDetails";
@@ -36,7 +37,7 @@ function useAnalysis(id: string) {
         if (controller.signal.aborted) return;
         // Keep trying when only the connection failed: the analysis is still running.
         again = reason instanceof ApiError && reason.status === 0;
-        setError(reason instanceof ApiError ? reason.message : "This report couldn't be loaded. Reload the page.");
+        setError(messageOf(reason, "This report couldn't be loaded. Reload the page."));
       }
       if (again && !controller.signal.aborted) timer = window.setTimeout(poll, POLL_MS);
     }
@@ -68,7 +69,7 @@ function Analyzing({ status, error }: { status: Status; error: string | null }) 
             <Problem alert className="mt-6 text-lg">
               {status.error ?? "This analysis failed. Start it again."}
             </Problem>
-            <Link to="/" className="btn mt-6">
+            <Link to={HOME} className="btn mt-6">
               Choose a paper
             </Link>
           </>
@@ -82,8 +83,7 @@ function Analyzing({ status, error }: { status: Status; error: string | null }) 
           <>
             <PageDeck pages={status.page_count} />
             <p className="mt-5 max-w-[60ch] text-sm text-muted">
-              The report opens here when every step is done. You can close this page and come back{" "}
-              {status.source === "arxiv" ? "to the same address later." : "to it in this browser."}
+              The report opens here when every step is done. You can close this page: the report is kept in your papers.
             </p>
           </>
         )}
@@ -106,7 +106,7 @@ export function ReportPage() {
   return (
     <>
       <Header>
-        <Link to="/" className={navLink}>
+        <Link to={HOME} className={navLink}>
           New paper
         </Link>
       </Header>
@@ -120,6 +120,9 @@ export function ReportPage() {
               <Problem alert className="mt-4 text-lg">
                 {error}
               </Problem>
+              <Link to={HOME} className="btn mt-6">
+                Go to your papers
+              </Link>
             </>
           ) : (
             <div className="animate-pulse" role="status" aria-label="Loading">

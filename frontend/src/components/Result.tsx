@@ -2,7 +2,7 @@ import { ArrowRight, Download, LoaderCircle } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { analyzeArxiv, ApiError, type SearchResult } from "../api";
+import { analyzeArxiv, messageOf, type SearchResult } from "../api";
 import { Problem } from "./Problem";
 
 const NAMES_SHOWN = 4;
@@ -60,7 +60,7 @@ export function Result({ paper }: { paper: SearchResult }) {
       const { id } = await analyzeArxiv(`${paper.id}v${paper.version}`);
       navigate(`/report/${id}`);
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : "The paper couldn't be sent. Try again.");
+      setError(messageOf(reason, "The paper couldn't be sent. Try again."));
       setSending(false);
     }
   }

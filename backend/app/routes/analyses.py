@@ -1,4 +1,4 @@
-"""Search arXiv, start an analysis, follow its progress and read its report."""
+"""Search arXiv, start an analysis, follow its progress, read its report and keep a list of papers."""
 
 import json
 import secrets
@@ -10,9 +10,9 @@ from ..agent.graph import ARXIV_STEPS, STEPS
 from ..db import AlreadyAnalysed
 from ..errors import ApiError
 from ..limits import too_large
-from ..papers.arxiv import MAX_START, PAGE_SIZE, ArxivError, ArxivPaper, parse_id
+from ..papers.arxiv import MAX_START, PAGE_SIZE, ArxivError, ArxivPaper, find_id
 from ..papers.intake import PdfRejected, check_pdf
-from ..session import current_session, ensure_session
+from ..session import current_user
 
 router = APIRouter()
 CHUNK = 1024 * 1024
@@ -67,7 +67,7 @@ def search(request: Request, q: str = "", start: int = 0):
 @router.post("/analyze", status_code=202)
 def analyze(
     request: Request, file: UploadFile | None = File(None), arxiv_id: str | None = Form(None),
-    session: str = Depends(ensure_session),
+    user: dict = Depends(current_user),
 ):
     if not request.app.state.llm.providers:
         raise ApiError(
@@ -76,17 +76,30 @@ def analyze(
     if file is not None and arxiv_id:
         raise ApiError(400, "two_papers", "Send either a PDF or an arXiv ID, not both.")
     if arxiv_id:
-        return {"id": _analyze_arxiv(request.app.state, arxiv_id)}
+        return {"id": _analyze_arxiv(request.app.state, arxiv_id, user["id"])}
     if file is None:
         raise ApiError(400, "no_file", "Choose a PDF to analyse.")
-    return {"id": _analyze_upload(request.app.state, file, session)}
+    return {"id": _analyze_upload(request.app.state, file, user["id"])}
 
 
-def _analyze_arxiv(state, text: str) -> str:
-    """Start an analysis of an arXiv paper, or return the one this version already has."""
-    wanted = parse_id(text.strip())
+def _spend_paper(state, user_id: str) -> None:
+    limit = state.settings.daily_papers
+    if not state.accounts.spend(user_id, "papers", limit):
+        raise ApiError(429, "daily_limit", f"You've used today's {limit} new papers. More are possible after midnight UTC.")
+
+
+def _analyze_arxiv(state, text: str, user_id: str) -> str:
+    """Start an analysis of an arXiv paper, or return the one this version already has. Either way it's on the person's list."""
+    analysis_id = _find_or_start(state, text, user_id)
+    state.db.add_to_library(user_id, analysis_id)
+    return analysis_id
+
+
+def _find_or_start(state, text: str, user_id: str) -> str:
+    # Only the checked id is taken from a pasted link. Addresses are always built from that id.
+    wanted = find_id(text)
     if not wanted:
-        raise ApiError(422, "bad_arxiv_id", "This isn't an arXiv ID. It should look like 1706.03762 or 1706.03762v7.")
+        raise ApiError(422, "bad_arxiv_id", "This isn't an arXiv link or ID. It should look like https://arxiv.org/abs/1706.03762 or 1706.03762.")
     arxiv_id, version = wanted
     if version and (known := state.db.find_arxiv(f"{arxiv_id}v{version}")):
         return known
@@ -101,19 +114,21 @@ def _analyze_arxiv(state, text: str) -> str:
     for _ in range(2):
         if known := state.db.find_arxiv(paper.full_id):
             return known
+        _spend_paper(state, user_id)
         try:
             state.db.create_analysis(
-                analysis_id, session="", source="arxiv", filename=filename, page_count=0, steps=ARXIV_STEPS,
+                analysis_id, owner="", source="arxiv", filename=filename, page_count=0, steps=ARXIV_STEPS,
                 title=paper.title, arxiv=(paper.full_id, json.dumps(_details(paper))),
             )
         except AlreadyAnalysed:
+            state.accounts.refund(user_id, "papers")
             continue
         state.runner.start(analysis_id, state.settings.upload_path / f"{analysis_id}.pdf", filename, paper)
         return analysis_id
     raise ApiError(503, "busy", "Someone else just started this paper. Try again in a moment.")
 
 
-def _analyze_upload(state, file: UploadFile, session: str) -> str:
+def _analyze_upload(state, file: UploadFile, user_id: str) -> str:
     analysis_id = secrets.token_urlsafe(16)
     # The stored name comes from us, never from the upload.
     path = state.settings.upload_path / f"{analysis_id}.pdf"
@@ -121,9 +136,11 @@ def _analyze_upload(state, file: UploadFile, session: str) -> str:
         _save(file, path, state.settings.max_upload_mb)
         page_count = check_pdf(path, state.settings.max_pages)
         filename = _display_name(file.filename)
+        _spend_paper(state, user_id)
         state.db.create_analysis(
-            analysis_id, session=session, source="upload", filename=filename, page_count=page_count, steps=STEPS
+            analysis_id, owner=user_id, source="upload", filename=filename, page_count=page_count, steps=STEPS
         )
+        state.db.add_to_library(user_id, analysis_id)
     except PdfRejected as error:
         path.unlink(missing_ok=True)
         raise ApiError(422, error.code, error.message) from error
@@ -134,20 +151,40 @@ def _analyze_upload(state, file: UploadFile, session: str) -> str:
     return analysis_id
 
 
-def readable_analysis(request: Request, analysis_id: str, session: str) -> dict:
+def readable_analysis(request: Request, analysis_id: str, user: dict) -> dict:
     # The same answer for "doesn't exist" and "not yours", so ids can't be probed.
-    analysis = request.app.state.db.get_analysis(analysis_id, session)
+    analysis = request.app.state.db.get_analysis(analysis_id, user["id"])
     if not analysis:
         raise ApiError(
             404, "not_found",
-            "This report isn't available in this browser. Uploads can only be opened where they were added.",
+            "This report isn't in your account. An uploaded paper can only be opened by the person who added it.",
         )
     return analysis
 
 
+@router.get("/papers")
+def papers(request: Request, user: dict = Depends(current_user)):
+    """The person's own list, newest first, and what they have left today. A limit of 0 is no limit."""
+    state = request.app.state
+    return {
+        "papers": state.db.library(user["id"]),
+        "today": {"used": state.accounts.used(user["id"], "papers"), "limit": state.settings.daily_papers},
+    }
+
+
+@router.delete("/papers/{analysis_id}", status_code=204)
+def remove_paper(request: Request, analysis_id: str, user: dict = Depends(current_user)):
+    state = request.app.state
+    analysis = readable_analysis(request, analysis_id, user)
+    if analysis["owner"] == user["id"] and analysis["status"] in ("queued", "running"):
+        raise ApiError(409, "still_running", "This paper is still being analysed. Delete it when that's done.")
+    if state.db.remove(user["id"], analysis_id):
+        state.store.forget(analysis_id)
+
+
 @router.get("/status/{analysis_id}")
-def status(request: Request, analysis_id: str, session: str = Depends(current_session)):
-    analysis = readable_analysis(request, analysis_id, session)
+def status(request: Request, analysis_id: str, user: dict = Depends(current_user)):
+    analysis = readable_analysis(request, analysis_id, user)
     return {
         "id": analysis_id,
         "source": analysis["source"],
@@ -162,8 +199,8 @@ def status(request: Request, analysis_id: str, session: str = Depends(current_se
 
 
 @router.get("/report/{analysis_id}")
-def report(request: Request, analysis_id: str, session: str = Depends(current_session)):
-    analysis = readable_analysis(request, analysis_id, session)
+def report(request: Request, analysis_id: str, user: dict = Depends(current_user)):
+    analysis = readable_analysis(request, analysis_id, user)
     if analysis["status"] != "done":
         raise ApiError(409, "not_ready", "This report isn't ready yet.")
     return {

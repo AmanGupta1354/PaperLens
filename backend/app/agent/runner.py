@@ -26,6 +26,7 @@ class Runner:
         self, db: Database, llm: LLMClient, store: PassageStore, reviewer: LLMClient, editor: LLMClient, fetch: Fetch
     ):
         self._db = db
+        self._store = store
         self._uploads = build_graph(db, llm, store, reviewer, editor)
         self._arxiv = build_graph(db, llm, store, reviewer, editor, fetch)
         self._pool = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="analysis")
@@ -49,6 +50,8 @@ class Runner:
         finally:
             # Only the extracted text is kept; the PDF itself is no longer needed.
             pdf_path.unlink(missing_ok=True)
+            if not self._db.exists(analysis_id):  # its owner deleted their account in the meantime
+                self._store.forget(analysis_id)
 
     def stop(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)

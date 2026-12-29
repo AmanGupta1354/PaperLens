@@ -9,7 +9,7 @@ from app.llm.client import LLMClient
 from app.llm.providers import build_providers
 from app.papers.parser import Page, ParsedPaper, parse_pdf
 from app.retrieval.store import PassageStore
-from tests.client import upload, wait
+from tests.client import sign_up, upload, wait
 from tests.fakes import GOOD_OVERVIEW, FakeEmbedder, FakeProvider, ProviderError, chat_reply
 from tests.sample_paper import build_paper
 
@@ -149,7 +149,7 @@ def test_chat_is_saved_and_private(make_client, sample_pdf):
     assert reply.json()["answer"]["statements"][0]["evidence"][0]["page"] == 1
     assert client.get(f"/chat/{analysis_id}").json()["messages"] == [reply.json()]
 
-    client.cookies.clear()
+    sign_up(client, "someone.else@example.com")
     assert client.get(f"/chat/{analysis_id}").status_code == 404
     assert client.post(f"/chat/{analysis_id}", json={"question": "Hi?"}).status_code == 404
 

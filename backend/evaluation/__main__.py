@@ -72,7 +72,7 @@ def evaluate(
         if hidden_order and mistakes:
             content = _with_hidden_order(content)
         pdf = build_paper(folder / f"{name}.pdf", content, title=paper.title)
-        db.create_analysis(name, session="evaluation", source="upload", filename=pdf.name, page_count=0, steps=STEPS)
+        db.create_analysis(name, owner="evaluation", source="upload", filename=pdf.name, page_count=0, steps=STEPS)
         result, started = Score(paper.key, copy, run), time.monotonic()
         try:
             found = graph.invoke({"analysis_id": name, "pdf_path": pdf, "filename": pdf.name})["report"]["review"]

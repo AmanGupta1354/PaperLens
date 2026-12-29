@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 
+import { AccountMenu } from "./AccountMenu";
 import { Logo } from "./Logo";
 import { ThemeSwitch } from "./ThemeSwitch";
 
-/** On phones the links get a row of their own below the logo and the switch. */
+/** On phones the links get a row of their own below the logo, the account and the switch. */
 export function Header({ children }: { children?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-center gap-x-4 px-[var(--side)] py-3">
@@ -16,7 +17,8 @@ export function Header({ children }: { children?: ReactNode }) {
           {children}
         </nav>
       )}
-      <div className={children ? "max-sm:ml-auto sm:ml-3" : "ml-auto"}>
+      <div className={`flex items-center gap-x-3 ${children ? "max-sm:ml-auto sm:ml-3" : "ml-auto"}`}>
+        <AccountMenu />
         <ThemeSwitch />
       </div>
     </header>

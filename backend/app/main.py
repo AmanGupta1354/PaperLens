@@ -8,19 +8,23 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from .accounts import Accounts
 from .agent.chat import build_chat_graph
 from .agent.runner import Runner
 from .config import Settings, get_settings
 from .db import Database
 from .errors import ApiError
+from .gate import Gate
 from .limits import BodyLimit
 from .llm.client import LLMClient
 from .llm.providers import Provider, build_providers
+from .mail import Mailer
 from .papers.arxiv import ArxivClient, ArxivPaper
 from .papers.intake import check_pdf
 from .retrieval.embeddings import Embedder, LocalEmbedder
 from .retrieval.store import PassageStore, connect
-from .routes import analyses, chat
+from .routes import accounts, analyses, chat
+from .throttle import Throttles
 
 # Someone is waiting for a chat answer, so move to the next provider instead of queueing.
 CHAT_MAX_WAIT = 3
@@ -49,6 +53,7 @@ def create_app(
 
         llm = client()
         app.state.settings, app.state.db, app.state.llm = settings, db, llm
+        app.state.accounts, app.state.throttles, app.state.mailer = Accounts(db), Throttles(), Mailer(settings)
         app.state.arxiv = arxiv or ArxivClient()
 
         def fetch(paper: ArxivPaper, path: Path) -> int:
@@ -57,7 +62,7 @@ def create_app(
 
         model = embedder or LocalEmbedder(settings.embedding_model)
         qdrant = connect(settings.qdrant_url, settings.data_path / "qdrant")
-        store = PassageStore(qdrant, model, on_server=bool(settings.qdrant_url))
+        store = app.state.store = PassageStore(qdrant, model, on_server=bool(settings.qdrant_url))
         # The second look goes to the chat providers, so a different model judges what the reviewer wrote.
         app.state.runner = Runner(
             db, llm, store, reviewer=client(settings.review_providers), editor=client(settings.chat_providers), fetch=fetch
@@ -70,11 +75,15 @@ def create_app(
         logging.getLogger("paperlens").info("Language models: %s", names or "none, add a key to .env")
         yield
         app.state.runner.stop()
+        app.state.mailer.close()
         app.state.arxiv.close()
         store.close()
 
-    app = FastAPI(title="PaperLens", lifespan=lifespan)
+    # No public API documentation: only this app's own pages use the API.
+    app = FastAPI(title="PaperLens", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(BodyLimit, max_mb=settings.max_upload_mb)
+    app.add_middleware(Gate)  # added last, so it comes first
+    app.include_router(accounts.router)
     app.include_router(analyses.router)
     app.include_router(chat.router)
 
@@ -84,11 +93,13 @@ def create_app(
 
     @app.get("/config")
     def config(request: Request):
-        """What the upload screen needs to know. Never includes keys."""
+        """What the pages need to know before someone signs in. Never includes keys."""
         active = request.app.state.llm.providers
         return {
             "max_upload_mb": settings.max_upload_mb,
             "max_pages": settings.max_pages,
+            "sign_ups": settings.allow_sign_ups,
+            "mail": settings.mail_ready,
             "providers": [{"label": provider.label, "local": provider.local} for provider in active],
         }
 

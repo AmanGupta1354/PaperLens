@@ -1,32 +1,54 @@
-"""An anonymous browser session. It keeps each person's uploads private."""
-
-import hashlib
-import secrets
+"""Who is asking: reads and sets the sign-in cookie."""
 
 from fastapi import Request, Response
 
-COOKIE = "paperlens_session"
-MAX_AGE = 60 * 60 * 24 * 30
+from .accounts import SIGN_IN_SECONDS, hash_token
+from .errors import ApiError
+
+COOKIE = "paperlens_sign_in"
+# Before accounts existed, papers belonged to this anonymous cookie.
+OLD_COOKIE = "paperlens_session"
 
 
-def _hash(token: str) -> str:
-    # Only the hash is stored, so a leaked database can't be used to open reports.
-    return hashlib.sha256(token.encode()).hexdigest()
+def is_https(request: Request) -> bool:
+    """nginx passes on whether the visitor came over HTTPS."""
+    return request.app.state.settings.cookie_secure or request.headers.get("x-forwarded-proto") == "https"
 
 
-def current_session(request: Request) -> str:
-    """The caller's session, or a value that matches nothing when there is no cookie."""
-    token = request.cookies.get(COOKIE, "")
-    return _hash(token) if token else ""
+def address(request: Request) -> str:
+    """The visitor's address. nginx sets the header and replaces anything a visitor puts there."""
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "")
 
 
-def ensure_session(request: Request, response: Response) -> str:
-    """The caller's session, starting one when needed."""
-    token = request.cookies.get(COOKIE, "")
-    if len(token) < 32:
-        token = secrets.token_urlsafe(32)
+def current_user(request: Request) -> dict:
+    """The person behind a private request. The gate has already checked them."""
+    return request.state.user
+
+
+def signed_in_user(request: Request) -> dict:
+    """For the account routes, which also work before the email is confirmed."""
+    user = request.app.state.accounts.signed_in(request.cookies.get(COOKIE, ""))
+    if not user:
+        raise ApiError(401, "signed_out", "Sign in to continue.")
+    return user
+
+
+def set_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(
-        COOKIE, token, max_age=MAX_AGE, httponly=True, samesite="lax",
-        secure=request.app.state.settings.cookie_secure,
+        COOKIE, token, max_age=SIGN_IN_SECONDS, httponly=True, samesite="lax", secure=is_https(request)
     )
-    return _hash(token)
+
+
+def clear_cookie(request: Request, response: Response) -> None:
+    response.delete_cookie(COOKIE, httponly=True, samesite="lax", secure=is_https(request))
+
+
+def sign_in(request: Request, response: Response, user_id: str) -> None:
+    """Start a new sign-in, and move papers from before accounts existed into this one."""
+    accounts = request.app.state.accounts
+    if earlier := request.cookies.get(COOKIE):
+        accounts.end(earlier)
+    set_cookie(request, response, accounts.start(user_id))
+    if old := request.cookies.get(OLD_COOKIE):
+        request.app.state.db.adopt(hash_token(old), user_id)
+        response.delete_cookie(OLD_COOKIE)

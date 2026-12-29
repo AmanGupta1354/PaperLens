@@ -7,11 +7,17 @@ import { StrictMode, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 
+import { AuthProvider, Private } from "./auth";
 import { Background } from "./background/Background";
+import { AccountPage } from "./pages/AccountPage";
+import { ConfirmEmail } from "./pages/ConfirmEmail";
 import { Home } from "./pages/Home";
 import { NotFound } from "./pages/NotFound";
+import { PapersPage } from "./pages/PapersPage";
+import { ForgotPassword, ResetPassword } from "./pages/Passwords";
 import { ReportPage } from "./pages/ReportPage";
 import { SearchPage } from "./pages/SearchPage";
+import { SignIn } from "./pages/SignIn";
 
 /** A new page or a new search starts at the top. Going back keeps the browser's own position. */
 function StartAtTop() {
@@ -37,8 +43,17 @@ function App() {
       <Background quiet={useLocation().pathname !== "/"} />
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/search" element={<SearchPage />} />
-        <Route path="/report/:id" element={<ReportPage />} />
+        <Route path="/sign-in" element={<SignIn key="in" />} />
+        <Route path="/sign-up" element={<SignIn key="up" isNew />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/confirm-email" element={<ConfirmEmail />} />
+        <Route element={<Private />}>
+          <Route path="/papers" element={<PapersPage />} />
+          <Route path="/search" element={<SearchPage />} />
+          <Route path="/report/:id" element={<ReportPage />} />
+          <Route path="/account" element={<AccountPage />} />
+        </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
@@ -48,7 +63,9 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
 );

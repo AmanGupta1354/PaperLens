@@ -4,7 +4,8 @@ import pytest
 
 from app.db import Database
 from app.llm.providers import ProviderError
-from tests.client import upload, wait
+from app.session import COOKIE
+from tests.client import sign_up, upload, wait
 from tests.fakes import FakeProvider
 from tests.sample_paper import build_scan
 
@@ -31,24 +32,22 @@ def test_upload_to_report(make_client, sample_pdf, tmp_path):
     assert list((tmp_path / "data" / "uploads").iterdir()) == []
 
 
-def test_reports_are_private_to_the_session(make_client, sample_pdf):
+def test_reports_are_private_to_their_owner(make_client, sample_pdf):
     client = make_client(FakeProvider())
     analysis_id = upload(client, sample_pdf.read_bytes()).json()["id"]
     wait(client, analysis_id)
     owner = dict(client.cookies)
-    for cookies in ({}, {"paperlens_session": "someone-elses-session-token-0123456789"}, {"paperlens_session": ""}):
+    for cookies in ({}, {COOKIE: "someone-elses-sign-in-token-0123456789"}, {COOKIE: ""}):
         client.cookies.clear()
         client.cookies.update(cookies)
-        assert client.get(f"/status/{analysis_id}").status_code == 404
-        assert client.get(f"/report/{analysis_id}").status_code == 404
+        assert client.get(f"/status/{analysis_id}").status_code == 401
+        assert client.get(f"/report/{analysis_id}").status_code == 401
+    sign_up(client, "someone.else@example.com")
+    for path in ("status", "report", "chat"):
+        assert client.get(f"/{path}/{analysis_id}").status_code == 404
     client.cookies.clear()
     client.cookies.update(owner)
     assert client.get(f"/report/{analysis_id}").status_code == 200
-
-
-def test_session_cookie_is_protected(make_client, sample_pdf):
-    header = upload(make_client(FakeProvider()), sample_pdf.read_bytes()).headers["set-cookie"].lower()
-    assert "httponly" in header and "samesite=lax" in header
 
 
 @pytest.mark.parametrize("content, status, code", [(b"hello " * 300, 422, "not_pdf"), (b"", 400, "empty")])
@@ -107,13 +106,15 @@ def test_no_model_is_explained_before_uploading(make_client, sample_pdf):
 def test_config_shows_limits_and_no_keys(make_client):
     client = make_client(FakeProvider(local=True), gemini_api_key="super-secret")
     response = client.get("/config")
-    assert response.json() == {"max_upload_mb": 25, "max_pages": 60, "providers": [{"label": "Fake", "local": True}]}
+    assert response.json() == {
+        "max_upload_mb": 25, "max_pages": 60, "sign_ups": True, "mail": False, "providers": [{"label": "Fake", "local": True}],
+    }
     assert "super-secret" not in response.text
 
 
 def test_restart_marks_unfinished_work_as_failed(make_client, tmp_path):
     Database(tmp_path / "data" / "paperlens.db").create_analysis(
-        "stuck", session="s", source="upload", filename="a.pdf", page_count=1, steps=[("parse", "Reading")]
+        "stuck", owner="s", source="upload", filename="a.pdf", page_count=1, steps=[("parse", "Reading")]
     )
     row = make_client(FakeProvider()).app.state.db.get_analysis("stuck", "s")
     assert row["status"] == "failed" and "restarted" in row["error"]

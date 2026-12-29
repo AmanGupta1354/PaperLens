@@ -1,10 +1,12 @@
-"""Stops oversized requests while they arrive, before they fill the disk."""
+"""Stops oversized requests while they arrive, before they fill the disk or the memory."""
 
 import json
 
 from .errors import ApiError
 
+UPLOAD_PATH = "/analyze"
 FORM_OVERHEAD = 64 * 1024
+SMALL = 64 * 1024  # everything that isn't an upload
 
 
 def too_large(max_mb: int) -> ApiError:
@@ -21,9 +23,11 @@ class BodyLimit:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
 
+        max_bytes = self.max_bytes if scope["path"] == UPLOAD_PATH else SMALL
+        error = too_large(self.max_mb) if scope["path"] == UPLOAD_PATH else ApiError(413, "too_large", "This request is too long.")
         declared = dict(scope["headers"]).get(b"content-length", b"0")
-        if declared.isdigit() and int(declared) > self.max_bytes:
-            return await self._refuse(send)
+        if declared.isdigit() and int(declared) > max_bytes:
+            return await self._refuse(send, error)
 
         received, exceeded, started = 0, False, False
 
@@ -31,7 +35,7 @@ class BodyLimit:
             nonlocal received, exceeded
             message = await receive()
             received += len(message.get("body", b""))
-            if received > self.max_bytes:
+            if received > max_bytes:
                 exceeded = True
                 return {"type": "http.disconnect"}
             return message
@@ -49,10 +53,11 @@ class BodyLimit:
             if not exceeded:
                 raise
         if exceeded and not started:
-            await self._refuse(send)
+            await self._refuse(send, error)
 
-    async def _refuse(self, send):
-        body = json.dumps(too_large(self.max_mb).body()).encode()
+    @staticmethod
+    async def _refuse(send, error: ApiError):
+        body = json.dumps(error.body()).encode()
         headers = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()), (b"connection", b"close")]
         await send({"type": "http.response.start", "status": 413, "headers": headers})
         await send({"type": "http.response.body", "body": body})

@@ -1,5 +1,6 @@
 """Finds the passages of one paper that best match a question, using Qdrant."""
 
+import logging
 import re
 import threading
 import uuid
@@ -10,6 +11,8 @@ from qdrant_client import QdrantClient, models
 from ..papers.parser import ParsedPaper
 from .embeddings import Embedder
 from .passages import Passage, split_paper
+
+log = logging.getLogger(__name__)
 
 
 def connect(url: str, folder: Path) -> QdrantClient:
@@ -81,6 +84,15 @@ class PassageStore:
                 self._collection, query=vector, query_filter=self._only(analysis_id), limit=limit
             )
         return [point.payload["number"] for point in found.points]
+
+    def forget(self, analysis_id: str) -> None:
+        """Remove a deleted paper. The index holds no text, so a failure here is logged and nothing more."""
+        try:
+            with self._lock:
+                if self._client.collection_exists(self._collection):
+                    self._client.delete(self._collection, models.FilterSelector(filter=self._only(analysis_id)))
+        except Exception:
+            log.exception("The search index still holds a deleted paper")
 
     def close(self) -> None:
         with self._lock:

@@ -2,14 +2,12 @@ import { LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { ApiError, searchArxiv, type SearchResult } from "../api";
+import { messageOf, searchArxiv, type SearchResult } from "../api";
+import { HOME } from "../auth";
 import { Header, navLink } from "../components/Header";
 import { Problem } from "../components/Problem";
 import { Result } from "../components/Result";
 import { SearchBar } from "../components/SearchBar";
-
-const message = (reason: unknown) =>
-  reason instanceof ApiError ? reason.message : "The search didn't work. Try again.";
 
 function useSearch(query: string) {
   const [results, setResults] = useState<SearchResult[] | null>(null);
@@ -33,7 +31,7 @@ function useSearch(query: string) {
         setNext(page.next);
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(message(reason));
+        if (!controller.signal.aborted) setError(messageOf(reason, "The search didn't work. Try again."));
       });
     return () => controller.abort();
   }, [query, attempt]);
@@ -51,7 +49,7 @@ function useSearch(query: string) {
       });
       setNext(page.next);
     } catch (reason) {
-      setError(message(reason));
+      setError(messageOf(reason, "The search didn't work. Try again."));
     }
     setLoadingMore(false);
   }
@@ -87,8 +85,8 @@ export function SearchPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <Header>
-        <Link to="/" className={navLink}>
-          Upload a PDF
+        <Link to={HOME} className={navLink}>
+          Your papers
         </Link>
       </Header>
       <main id="main" className="mx-auto w-full max-w-[72rem] flex-1 px-[var(--side)] pt-6 pb-16">
@@ -134,7 +132,7 @@ function Results({ query }: { query: string }) {
         <h2 className="text-2xl">arXiv has nothing for this search</h2>
         <p className="mt-2 max-w-[62ch] leading-relaxed text-muted">
           Check the spelling or try fewer words. If you have the paper as a file,{" "}
-          <Link to="/" className="link underline">
+          <Link to={HOME} className="link underline">
             upload the PDF
           </Link>
           .

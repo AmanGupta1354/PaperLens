@@ -2,7 +2,7 @@ import { FileUp, LoaderCircle } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { analyzeFile, ApiError, type Config } from "../api";
+import { analyzeFile, messageOf, type Config } from "../api";
 import { Problem } from "./Problem";
 
 function privacyNote(providers: Config["providers"]) {
@@ -42,7 +42,7 @@ export function UploadZone({ config, configError }: { config: Config | null; con
       const { id } = await analyzeFile(file);
       navigate(`/report/${id}`);
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : "The upload didn't work. Try again.");
+      setError(messageOf(reason, "The upload didn't work. Try again."));
       setUploading(null);
     }
   }

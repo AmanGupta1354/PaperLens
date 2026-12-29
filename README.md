@@ -2,7 +2,7 @@
 
 PaperLens reads a research paper and tells you what it says, what is wrong with it, and which page to check.
 
-Search arXiv or upload a PDF. An agent built with LangGraph then writes a report with three tabs:
+Sign in, then paste an arXiv link, search arXiv or upload a PDF. An agent built with LangGraph then writes a report with three tabs:
 
 - **Overview:** the problem, method, dataset, results and limitations, each with the lines it came from.
 - **Review:** issues with their type, severity, page, quoted line and a suggested fix. arXiv papers also get a list of strengths.
@@ -27,11 +27,13 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and a
    docker compose up --build
    ```
 
-3. Open http://localhost:8080.
+3. Open http://localhost:8080 and create an account. The first page after that is where you paste a link.
 
 The first build downloads about 0.8 GB, needs 3 GB of disk space and can take 10 minutes or more. The first paper also waits for the search model, about 130 MB, which is downloaded once. PaperLens then uses about 700 MB of memory.
 
 To stop, press Ctrl+C or run `docker compose down`. Your reports stay in a Docker volume. `docker compose down --volumes` deletes them.
+
+If you used PaperLens before it had accounts, sign up in the same browser. The papers from that browser move into your account.
 
 ## Start it without Docker
 
@@ -74,6 +76,30 @@ When a provider is busy or over its limit, the next one in `LLM_FALLBACKS` takes
 Check your keys with `.venv\Scripts\python.exe check_keys.py` in the `backend` folder, or `docker compose exec backend python check_keys.py`.
 
 The other settings, such as the upload limits (25 MB and 60 pages), are explained in `.env.example`.
+
+## Accounts
+
+Everything except the start page needs an account: an email address and a password of at least 10 characters. Each account has its own list of papers, reports and questions. **Account**, behind the icon at the top, changes the password or deletes the account.
+
+These settings are in `.env`:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `DAILY_PAPERS` | 10 | New papers per person and day. Opening a report that exists already is free. 0 means no limit |
+| `DAILY_QUESTIONS` | 60 | Questions per person and day. 0 means no limit |
+| `ALLOW_SIGN_UPS` | true | `false` closes sign-up. Existing accounts keep working |
+| `SMTP_HOST` and the lines below it | blank | Lets PaperLens send emails |
+| `PUBLIC_URL` | http://localhost:8080 | Where people open PaperLens. The links in emails start with it |
+
+**With email set up**, new accounts confirm their address before they can start, and "Forgot your password?" sends a link that works once, for 1 hour. A Gmail address with an [app password](https://myaccount.google.com/apppasswords) is enough.
+
+**Without email**, nobody checks that an address belongs to the person who typed it. If someone forgets their password, make a reset link for them:
+
+```
+docker compose exec backend python -m app.reset_link name@example.com
+```
+
+Without Docker, run `.venv\Scripts\python.exe -m app.reset_link name@example.com` in the `backend` folder. Set `PUBLIC_URL=http://localhost:5173` there, so the link opens the right address.
 
 ## How the agent works
 
@@ -155,8 +181,12 @@ Each run uses your providers' quota and saves its details in `data/evaluation`.
 
 ## Privacy and safety
 
-- Uploads belong to an anonymous session cookie. Only that browser can open them, and clearing cookies loses access.
-- arXiv reports are shared between everyone who uses the same PaperLens, one per paper version. Chats about them stay private.
+- Uploads, their reports and your questions belong to your account. Nobody else can open them.
+- Deleting an upload deletes its text, report, questions and search index entries. Deleting the account does that for all of them.
+- Passwords are stored as Argon2id hashes, and sign-ins and email links only as hashes too, so a leaked database can't be used to sign in.
+- A sign-in ends 30 days after the last visit. A new password ends all the others.
+- Wrong passwords, sign-ups and emails are slowed down after a few tries.
+- arXiv reports are shared between everyone with an account on the same PaperLens, one per paper version. Questions about them stay private.
 - The paper's text is sent to the language models you set up. The upload screen names them. Free plans may use it to improve their products, so don't upload confidential work to them.
 - PDFs are deleted after the analysis. Only the extracted text and the report are kept.
 - Only PDFs within the size and page limits are accepted. Scanned PDFs without text get a clear message.
@@ -164,16 +194,26 @@ Each run uses your providers' quota and saves its details in `data/evaluation`.
 - The paper's text is always handed to the models as data. An order hidden in a paper is not followed, though no such defence is perfect.
 - Keys are read from `.env`, which git ignores.
 
-If you put PaperLens on the internet, serve it over HTTPS and set `COOKIE_SECURE=true`. It has no sign-in and no limit per person, so anyone who can open it can use up your quota.
+### Before you put it on the internet
+
+1. Serve it over HTTPS, through a tunnel or proxy that sets `X-Forwarded-Proto`. The sign-in cookie is then limited to HTTPS by itself.
+2. Set `PUBLIC_URL` to the public address, and set up email so that people confirm their address and can reset their password.
+3. Keep the daily limits low enough for your keys. They count per person, so many people together can still use up a free plan. `ALLOW_SIGN_UPS=false` stops new ones.
+4. Back up the `data` volume. It holds the accounts and the reports.
 
 ## API
 
-The backend listens on port 8000. In Docker, the same addresses are under `http://localhost:8080/api`.
+The backend listens on port 8000. In Docker, the same addresses are under `http://localhost:8080/api`. All of them need the sign-in cookie, except `/config` and `/auth/`.
 
 | Request | What it does |
 | --- | --- |
+| `POST /auth/sign-up`, `/auth/sign-in` | Send `{"email": "...", "password": "..."}`. The answer sets the cookie |
+| `POST /auth/sign-out` | Ends this sign-in |
+| `GET /auth/me` | Who is signed in |
+| `GET /papers` | Your papers, and how many new ones you started today |
+| `DELETE /papers/{id}` | Deletes an upload, or takes an arXiv paper off your list |
 | `GET /search?q=` | Searches arXiv |
-| `POST /analyze` | Starts an analysis. Send a form with `file` (a PDF) or `arxiv_id` |
+| `POST /analyze` | Starts an analysis. Send a form with `file` (a PDF) or `arxiv_id` (an ID or an arxiv.org link) |
 | `GET /status/{id}` | Progress, step by step |
 | `GET /report/{id}` | The finished report |
 | `POST /chat/{id}` | Asks a question. Send `{"question": "..."}` |
@@ -194,7 +234,7 @@ The tests need no keys and no internet. They use stand-ins for the models and fo
 - Text only: figures, images and most formulas aren't read.
 - Tables are read from their text layout. Unusual ones can be missed.
 - arXiv allows one request every 3 seconds and is sometimes slow, so a search can take up to 20 seconds.
-- Run one backend process only. The arXiv queue lives in its memory, so a second process would break arXiv's limit.
+- Run one backend process only. The arXiv queue and the count of wrong passwords live in its memory.
 
 ## Credits and licences
 

@@ -103,6 +103,15 @@
   .btn-primary:disabled {
     background: var(--panel);
   }
+  .btn-danger {
+    border-color: var(--coral);
+    color: var(--coral);
+  }
+  .btn-danger:hover:not(:disabled) {
+    border-color: var(--coral);
+    background: color-mix(in srgb, var(--coral) 14%, var(--panel));
+    color: var(--coral);
+  }
   .link {
     color: var(--accent);
     font-weight: 600;
@@ -140,7 +149,7 @@
   }
   /* The other pages have text everywhere, so there the silk itself is faint. */
   .background-quiet .silk {
-    opacity: calc(118% - var(--veil-strength));
+    opacity: calc((118% - var(--veil-strength)) * 0.62);
   }
   .background-quiet::after {
     opacity: 0.6;

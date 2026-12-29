@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import type { Report } from "../api";
+import { HOME } from "../auth";
+import { AccountMenu } from "./AccountMenu";
 import { useMedia } from "../useMedia";
 import { Chat } from "./Chat";
 import { Contents } from "./Contents";
@@ -55,17 +57,18 @@ export function ReportView({ report }: { report: Report }) {
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh">
       <header className="flex flex-wrap items-center gap-x-[clamp(1rem,2.5vw,2.25rem)] gap-y-1 px-4 pt-2 pb-2.5 lg:flex-nowrap lg:px-5">
-        <Logo />
+        <Logo small />
         <div className="min-w-0 max-lg:order-1 max-lg:w-full lg:flex-1">
           <h1 className="text-[1.4rem] break-words lg:line-clamp-2 lg:text-[1.5rem]" title={report.title}>
             {report.title}
           </h1>
           <PaperDetails paper={report} model={report.model} />
         </div>
-        <Link to="/" className="btn max-lg:ml-auto max-sm:px-3">
+        <Link to={HOME} className="btn max-lg:ml-auto max-sm:px-3">
           <Plus size={18} aria-hidden />
           <span className="max-sm:sr-only">New paper</span>
         </Link>
+        <AccountMenu />
         <ThemeSwitch />
       </header>
 
