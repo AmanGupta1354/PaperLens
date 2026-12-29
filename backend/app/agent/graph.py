@@ -1,6 +1,7 @@
 """The analysis pipeline as a LangGraph graph.
 
 parse, then index + overview + six review checks side by side, then quote checking, then a second look.
+arXiv papers start with a download and get one more check, for strengths.
 """
 
 import logging
@@ -15,16 +16,18 @@ from langgraph.graph import END, START, StateGraph
 from ..db import Database
 from ..llm.client import LLMClient, LLMUnavailable
 from ..llm.providers import Provider
+from ..papers.arxiv import ArxivPaper
 from ..papers.parser import ParsedPaper, parse_pdf
 from ..retrieval.store import PassageStore
-from .checks import CHECKS, SEVERITIES, CheckResult, Finding
+from .checks import CHECKS, SEVERITIES, STRENGTHS, CheckResult, Finding, Strength
 from .checks.claims import check_claims
 from .checks.clarity import check_clarity
 from .checks.methodology import check_methodology
 from .checks.numbers import check_numbers
 from .checks.references import check_references
 from .checks.sections import check_sections
-from .evidence import Evidence, confirm_quotes
+from .checks.strengths import find_strengths, without_conflicts
+from .evidence import locate
 from .overview import Overview, check_quotes, write_overview
 from .second_look import one_per_line, second_look
 
@@ -41,20 +44,27 @@ STEPS = [
     ("verify", "Checking every quote against its page"),
     ("second_look", "Taking a second look at each issue"),
 ]
+ARXIV_STEPS = [("fetch", "Getting the PDF from arXiv"), *STEPS]
+ARXIV_STEPS.insert(ARXIV_STEPS.index(CHECKS[-1]) + 1, STRENGTHS)
+
+# Downloads and checks a PDF, and returns its page count.
+Fetch = Callable[[ArxivPaper, Path], int]
 
 
 class State(TypedDict, total=False):
     analysis_id: str
     pdf_path: Path
     filename: str
+    arxiv: ArxivPaper
     paper: ParsedPaper
     overview: Overview
     provider: Provider
     shortened: bool
-    # Filled by six steps at once, so their entries are merged.
+    # Filled by several steps at once, so their entries are merged.
     checks: Annotated[dict[str, CheckResult], operator.or_]
     failed_checks: Annotated[dict[str, str], operator.or_]
     findings: list[Finding]
+    strengths: list[Strength]
     quotes: dict
     removed_quotes: int
     report: dict
@@ -64,8 +74,13 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
-def build_graph(db: Database, llm: LLMClient, store: PassageStore, reviewer: LLMClient, editor: LLMClient):
-    """`llm` writes the overview, `reviewer` runs the checks and `editor` takes the second look."""
+def build_graph(
+    db: Database, llm: LLMClient, store: PassageStore, reviewer: LLMClient, editor: LLMClient, fetch: Fetch | None = None
+):
+    """`llm` writes the overview, `reviewer` runs the checks and `editor` takes the second look.
+
+    With `fetch`, the graph is for arXiv papers.
+    """
 
     def provider_watcher(analysis_id: str, step: str) -> Callable[[Provider, str | None], None]:
         def show(provider: Provider, problem: str | None) -> None:
@@ -74,10 +89,21 @@ def build_graph(db: Database, llm: LLMClient, store: PassageStore, reviewer: LLM
 
         return show
 
+    def get_pdf(state: State) -> State:
+        analysis_id = state["analysis_id"]
+        db.set_step(analysis_id, "fetch", "running")
+        page_count = fetch(state["arxiv"], state["pdf_path"])
+        db.set_page_count(analysis_id, page_count)
+        db.set_step(analysis_id, "fetch", "done", _plural(page_count, "page"))
+        return {}
+
     def parse(state: State) -> State:
         analysis_id = state["analysis_id"]
         db.set_step(analysis_id, "parse", "running")
         paper = parse_pdf(state["pdf_path"], fallback_title=Path(state["filename"]).stem)
+        if fetch:
+            # arXiv knows the title for certain. The parser has to guess it from the first page.
+            paper = paper.model_copy(update={"title": state["arxiv"].title})
         db.save_paper(analysis_id, paper.title, paper.model_dump_json())
         parts = [_plural(len(paper.pages), "page"), _plural(len(paper.sections), "section")]
         if paper.tables:
@@ -135,17 +161,25 @@ def build_graph(db: Database, llm: LLMClient, store: PassageStore, reviewer: LLM
                 if finding.quote is None:
                     findings.append(finding)
                     continue
-                good, _ = confirm_quotes([Evidence(page=finding.page or 0, quote=finding.quote)], pages)
-                if good:
-                    findings.append(finding.model_copy(update={"quote": good[0].quote}))
+                if found := locate(finding.quote, finding.page or 0, pages):
+                    findings.append(finding.model_copy(update=found.model_dump()))
                 else:
                     removed += 1
-        confirmed = kept + sum(finding.quote is not None for finding in findings)
+        strengths: list[Strength] = []
+        for strength in state.get("checks", {}).get("strengths", CheckResult()).strengths:
+            if found := locate(strength.quote, strength.page, pages):
+                strengths.append(strength.model_copy(update=found.model_dump()))
+            else:
+                removed += 1
+        confirmed = kept + len(strengths) + sum(finding.quote is not None for finding in findings)
         lost = dropped + removed
         db.set_step(
             analysis_id, "verify", "done", f"{_plural(confirmed, 'quote')} confirmed" + (f", {lost} dropped" if lost else "")
         )
-        return {"overview": overview, "quotes": {"kept": kept, "dropped": dropped}, "findings": findings, "removed_quotes": removed}
+        return {
+            "overview": overview, "quotes": {"kept": kept, "dropped": dropped}, "findings": findings,
+            "strengths": strengths, "removed_quotes": removed,
+        }
 
     def look_again(state: State) -> State:
         analysis_id = state["analysis_id"]
@@ -166,7 +200,8 @@ def build_graph(db: Database, llm: LLMClient, store: PassageStore, reviewer: LLM
             outcome = "failed"
             reason = str(error) if isinstance(error, LLMUnavailable) else "Something went wrong in this step."
             db.set_step(analysis_id, "second_look", "failed", reason)
-        return {"report": _report(state, findings, dropped + repeated, editor_name, outcome)}
+        checks = [*CHECKS, STRENGTHS] if fetch else CHECKS
+        return {"report": _report(state, checks, findings, dropped + repeated, editor_name, outcome)}
 
     graph = StateGraph(State)
     graph.add_node("parse_pdf", parse)
@@ -183,7 +218,14 @@ def build_graph(db: Database, llm: LLMClient, store: PassageStore, reviewer: LLM
     graph.add_node("take_second_look", look_again)
 
     side_by_side = ["index_passages", "write_overview", *(f"check_{key}" for key, _ in CHECKS)]
-    graph.add_edge(START, "parse_pdf")
+    if fetch:
+        graph.add_node("fetch_pdf", get_pdf)
+        graph.add_node("find_strengths", checker("strengths", lambda paper, show: find_strengths(paper, reviewer, show)))
+        side_by_side.append("find_strengths")
+        graph.add_edge(START, "fetch_pdf")
+        graph.add_edge("fetch_pdf", "parse_pdf")
+    else:
+        graph.add_edge(START, "parse_pdf")
     for node in side_by_side:
         graph.add_edge("parse_pdf", node)
     graph.add_edge(side_by_side, "verify_quotes")
@@ -205,26 +247,30 @@ def _issue(finding: Finding) -> dict:
     return {**shown, "problem": _tidy(finding.problem), "fix": _tidy(finding.fix)}
 
 
-def _report(state: State, findings: list[Finding], dropped: int, editor: str | None, second_look_outcome: str) -> dict:
+def _report(
+    state: State, checks: list[tuple[str, str]], findings: list[Finding], dropped: int, editor: str | None, second_look_outcome: str
+) -> dict:
     provider = state["provider"]
     results, failed = state.get("checks", {}), state.get("failed_checks", {})
     # Most serious first, then in reading order, with absent things at the end of each group.
     ordered = sorted(findings, key=lambda finding: (SEVERITIES.index(finding.severity), finding.page or 10_000))
+    strengths = without_conflicts(state["strengths"], findings)
     names = [name for result in results.values() for name in result.providers] + ([editor] if editor else [])
     return {
         "overview": state["overview"].model_dump(),
         "quotes": state["quotes"],
         "model": {"provider": provider.label, "name": provider.model, "shortened": state["shortened"]},
         "review": {
+            "strengths": [{**strength.model_dump(exclude={"aspect"}), "why": _tidy(strength.why)} for strength in strengths],
             "issues": [_issue(finding) for finding in ordered],
             "checks": [
                 {
                     "key": key,
                     "status": "failed" if key in failed else "done",
                     "note": failed.get(key) or results[key].note,
-                    "found": sum(finding.check == key for finding in findings),
+                    "found": len(strengths) if key == "strengths" else sum(finding.check == key for finding in findings),
                 }
-                for key, _ in CHECKS
+                for key, _ in checks
             ],
             "removed": {"quotes": state["removed_quotes"], "second_look": dropped},
             "second_look": second_look_outcome,

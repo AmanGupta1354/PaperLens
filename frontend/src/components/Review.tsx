@@ -2,7 +2,7 @@ import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
-import type { CheckKey, Issue, Report, Review as ReviewData, Severity } from "../api";
+import type { CheckKey, Issue, Report, Review as ReviewData, Severity, Strength } from "../api";
 import { Quote } from "./Quote";
 
 export const reviewTitle = (source: Report["source"]) =>
@@ -21,9 +21,38 @@ const CHECKS: Record<CheckKey, string> = {
   clarity: "Writing clarity",
   claims: "Unsupported claims",
   methodology: "Methodology",
+  strengths: "Strengths",
 };
 
 const issues = (count: number) => (count === 1 ? "1 issue" : `${count} issues`);
+const weaknesses = (count: number) => (count === 1 ? "1 weakness" : `${count} weaknesses`);
+const strengthCount = (count: number) => (count === 1 ? "1 strength" : `${count} strengths`);
+
+function Strengths({ strengths }: { strengths: Strength[] }) {
+  return (
+    <section className="grid gap-x-10 gap-y-5 border-b border-rule py-9 md:grid-cols-[9rem_1fr]">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight text-teal">Strengths</h2>
+        <p className="mt-1 text-[15px] leading-snug text-muted">What the paper does well</p>
+      </div>
+      {strengths.length ? (
+        <ul className="min-w-0 divide-y divide-rule">
+          {strengths.map((strength) => (
+            <li key={strength.quote} className="py-8 first:pt-0 last:pb-0">
+              <h3 className="text-[19px] leading-snug font-semibold text-ink">{strength.title}</h3>
+              <p className="mt-2 max-w-[68ch] text-[17px] leading-[1.65]">{strength.why}</p>
+              <div className="mt-4">
+                <Quote page={strength.page} quote={strength.quote} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[17px] text-muted">No strengths could be backed up with a line from the paper.</p>
+      )}
+    </section>
+  );
+}
 
 function IssueView({ issue }: { issue: Issue }) {
   return (
@@ -101,7 +130,13 @@ function WhatWasChecked({ review }: { review: ReviewData }) {
                   {check.status === "failed" ? `This check couldn't run. ${check.note}` : check.note}
                 </td>
                 <td className={`py-3 text-right whitespace-nowrap ${check.status === "failed" ? "font-semibold text-alert" : ""}`}>
-                  {check.status === "failed" ? "Not checked" : check.found ? issues(check.found) : "Nothing found"}
+                  {check.status === "failed"
+                    ? "Not checked"
+                    : !check.found
+                      ? "Nothing found"
+                      : check.key === "strengths"
+                        ? strengthCount(check.found)
+                        : issues(check.found)}
                 </td>
               </tr>
             ))}
@@ -127,7 +162,7 @@ function Warning({ children }: { children: string }) {
   );
 }
 
-export function Review({ review }: { review?: ReviewData }) {
+export function Review({ review, source }: { review?: ReviewData; source: Report["source"] }) {
   const [shown, setShown] = useState<Severity | "all">("all");
 
   if (!review)
@@ -146,12 +181,14 @@ export function Review({ review }: { review?: ReviewData }) {
 
   const total = review.issues.length;
   const failed = review.checks.filter((check) => check.status === "failed").length;
+  const arxiv = source === "arxiv";
+  const strengthsChecked = review.checks.some((check) => check.key === "strengths" && check.status === "done");
 
   return (
     <>
       {failed > 0 && (
         <Warning>
-          {`${failed} of ${review.checks.length} checks couldn't run, so this review is incomplete. Upload the paper again later for a full one.`}
+          {`${failed} of ${review.checks.length} checks couldn't run, so this review is incomplete. ${arxiv ? "Search for the paper and send it to the agent" : "Upload the paper"} again later for a full one.`}
         </Warning>
       )}
       {review.second_look === "failed" && total > 0 && (
@@ -161,20 +198,22 @@ export function Review({ review }: { review?: ReviewData }) {
         <Warning>This paper is too long for the AI model's limits, so parts of it weren't reviewed.</Warning>
       )}
 
+      {arxiv && strengthsChecked && <Strengths strengths={review.strengths ?? []} />}
+
       {total === 0 ? (
         <div className="border-b border-rule py-10">
-          <h2 className="text-2xl font-semibold tracking-tight text-ink">No issues found</h2>
+          <h2 className="text-2xl font-semibold tracking-tight text-ink">{arxiv ? "No weaknesses found" : "No issues found"}</h2>
           <p className="mt-2 max-w-[62ch] text-[17px] leading-relaxed text-muted">
             {failed > 0
               ? "The checks that ran found nothing to fix."
-              : "All six checks ran and found nothing to fix. That doesn't prove the paper is free of mistakes."}
+              : "Every check ran and found nothing to fix. That doesn't prove the paper is free of mistakes."}
           </p>
         </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-b border-rule py-7">
             <p className="text-[17px]">
-              <span className="font-semibold">{issues(total)} to look at</span>, the most serious first.
+              <span className="font-semibold">{(arxiv ? weaknesses : issues)(total)} to look at</span>, the most serious first.
             </p>
             <Filter review={review} value={shown} onChange={setShown} />
           </div>

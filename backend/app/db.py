@@ -10,7 +10,7 @@ from pathlib import Path
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS analyses (
     id          TEXT PRIMARY KEY,
-    session     TEXT,                -- hash of the owner's cookie
+    session     TEXT,                -- hash of the owner's cookie, empty for arXiv papers
     source      TEXT NOT NULL,       -- 'upload' or 'arxiv'
     filename    TEXT NOT NULL,
     title       TEXT,
@@ -19,7 +19,10 @@ CREATE TABLE IF NOT EXISTS analyses (
     error       TEXT,
     paper_json  TEXT,
     report_json TEXT,
-    created_at  TEXT NOT NULL
+    created_at  TEXT NOT NULL,
+    arxiv_id    TEXT,                -- with its version, such as 1706.03762v7
+    arxiv_json  TEXT,                -- authors, year and so on, as arXiv lists them
+    reusable    INTEGER NOT NULL DEFAULT 1  -- 0 when a step failed, so the next request tries again
 );
 CREATE TABLE IF NOT EXISTS steps (
     analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
@@ -40,6 +43,17 @@ CREATE TABLE IF NOT EXISTS chats (
 );
 CREATE INDEX IF NOT EXISTS chats_by_analysis ON chats (analysis_id, session);
 """
+# Columns that databases from before the arXiv search don't have yet.
+ADDED = {"arxiv_id": "TEXT", "arxiv_json": "TEXT", "reusable": "INTEGER NOT NULL DEFAULT 1"}
+# One report per arXiv version, even when two people ask at the same moment.
+ONE_PER_VERSION = """
+CREATE UNIQUE INDEX IF NOT EXISTS one_per_version ON analyses (arxiv_id)
+WHERE arxiv_id IS NOT NULL AND status != 'failed' AND reusable = 1
+"""
+
+
+class AlreadyAnalysed(Exception):
+    """Another request started the same arXiv version first."""
 
 
 class Database:
@@ -49,6 +63,11 @@ class Database:
         with self._connect() as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA)
+            existing = {row["name"] for row in db.execute("PRAGMA table_info(analyses)")}
+            for name, kind in ADDED.items():
+                if name not in existing:
+                    db.execute(f"ALTER TABLE analyses ADD COLUMN {name} {kind}")
+            db.execute(ONE_PER_VERSION)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -63,26 +82,45 @@ class Database:
 
     def create_analysis(
         self, analysis_id: str, *, session: str, source: str, filename: str, page_count: int,
-        steps: list[tuple[str, str]],
+        steps: list[tuple[str, str]], title: str | None = None, arxiv: tuple[str, str] | None = None,
     ) -> None:
+        """`arxiv` is (id with version, details as JSON). Raises AlreadyAnalysed if that version has a report."""
+        arxiv_id, arxiv_json = arxiv or (None, None)
         with self._connect() as db:
-            db.execute(
-                "INSERT INTO analyses (id, session, source, filename, page_count, status, created_at) "
-                "VALUES (?, ?, ?, ?, ?, 'queued', ?)",
-                (analysis_id, session, source, filename, page_count, datetime.now(UTC).isoformat(timespec="seconds")),
-            )
+            try:
+                db.execute(
+                    "INSERT INTO analyses (id, session, source, filename, page_count, status, created_at, title, arxiv_id, arxiv_json) "
+                    "VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)",
+                    (analysis_id, session, source, filename, page_count, datetime.now(UTC).isoformat(timespec="seconds"),
+                     title, arxiv_id, arxiv_json),
+                )
+            except sqlite3.IntegrityError as error:
+                raise AlreadyAnalysed(arxiv_id) from error
             db.executemany(
                 "INSERT INTO steps (analysis_id, position, key, label, status) VALUES (?, ?, ?, ?, 'pending')",
                 [(analysis_id, position, key, label) for position, (key, label) in enumerate(steps)],
             )
 
     def get_analysis(self, analysis_id: str, session: str) -> dict | None:
-        """Only the session that owns the analysis can read it."""
+        """Uploads can only be read by the session that owns them. arXiv papers are public, so their reports are shared."""
         with self._connect() as db:
             row = db.execute(
-                "SELECT * FROM analyses WHERE id = ? AND session = ?", (analysis_id, session)
+                "SELECT * FROM analyses WHERE id = ? AND (source = 'arxiv' OR (session = ? AND session != ''))",
+                (analysis_id, session),
             ).fetchone()
             return dict(row) if row else None
+
+    def find_arxiv(self, arxiv_id: str) -> str | None:
+        """The id of the finished or running analysis of this exact version."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT id FROM analyses WHERE arxiv_id = ? AND status != 'failed' AND reusable = 1", (arxiv_id,)
+            ).fetchone()
+            return row["id"] if row else None
+
+    def set_page_count(self, analysis_id: str, page_count: int) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE analyses SET page_count = ? WHERE id = ?", (page_count, analysis_id))
 
     def get_steps(self, analysis_id: str) -> list[dict]:
         with self._connect() as db:
@@ -122,10 +160,11 @@ class Database:
         with self._connect() as db:
             db.execute("UPDATE analyses SET title = ?, paper_json = ? WHERE id = ?", (title, paper_json, analysis_id))
 
-    def finish(self, analysis_id: str, report: dict) -> None:
+    def finish(self, analysis_id: str, report: dict, reusable: bool = True) -> None:
         with self._connect() as db:
             db.execute(
-                "UPDATE analyses SET status = 'done', report_json = ? WHERE id = ?", (json.dumps(report), analysis_id)
+                "UPDATE analyses SET status = 'done', report_json = ?, reusable = ? WHERE id = ?",
+                (json.dumps(report), reusable, analysis_id),
             )
 
     def fail(self, analysis_id: str, message: str) -> None:

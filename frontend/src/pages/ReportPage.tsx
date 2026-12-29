@@ -7,6 +7,7 @@ import { Chat } from "../components/Chat";
 import { Header } from "../components/Header";
 import { Overview } from "../components/Overview";
 import { Progress } from "../components/Progress";
+import { authorLine } from "../components/Result";
 import { Review, reviewTitle } from "../components/Review";
 import { Tabs } from "../components/Tabs";
 
@@ -58,6 +59,38 @@ function useAnalysis(id: string) {
   return { status, report, error };
 }
 
+function Details({ status, report }: { status: Status | null; report: Report | null }) {
+  const paper = (report ?? status)!;
+  const writtenBy = report && ` Written by ${report.model.provider} (${report.model.name}).`;
+  if (paper.arxiv)
+    return (
+      <div className="mt-3 text-[15px] leading-relaxed text-muted">
+        <p className="max-w-[80ch]">{authorLine(paper.arxiv.authors)}</p>
+        <p>
+          <a
+            href={paper.arxiv.page_url}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-teal underline underline-offset-4"
+          >
+            {paper.filename}
+          </a>
+          , {paper.arxiv.year}
+          {paper.page_count > 0 && `, ${pages(paper.page_count)}`}.{writtenBy}
+        </p>
+      </div>
+    );
+  return (
+    <p className="mt-3 text-[15px] text-muted">
+      {/* Until the title is known, the heading already shows the file name. */}
+      {paper.title && <span className="break-all">{paper.filename}, </span>}
+      {pages(paper.page_count)}
+      {report && "."}
+      {writtenBy}
+    </p>
+  );
+}
+
 function Problem({ children }: { children: string }) {
   return (
     <p role="alert" className="mt-8 flex max-w-2xl gap-3 text-lg leading-relaxed text-alert">
@@ -95,12 +128,7 @@ export function ReportPage() {
             <h1 className="max-w-[34ch] font-paper text-3xl leading-tight font-semibold break-words sm:text-[2.5rem]">
               {name}
             </h1>
-            <p className="mt-3 text-[15px] text-muted">
-              {/* Until the title is known, the heading already shows the file name. */}
-              {(report ?? status)!.title && <span className="break-all">{(report ?? status)!.filename}, </span>}
-              {pages((report ?? status)!.page_count)}
-              {report && `. Written by ${report.model.provider} (${report.model.name}).`}
-            </p>
+            <Details status={status} report={report} />
           </>
         )}
 
@@ -115,7 +143,7 @@ export function ReportPage() {
               {tab === "chat" ? (
                 <Chat id={id} />
               ) : tab === "review" ? (
-                <Review review={report.review} />
+                <Review review={report.review} source={report.source} />
               ) : (
                 <>
                   {report.model.shortened && (
@@ -133,10 +161,12 @@ export function ReportPage() {
           <>
             {!failed && !error && (
               <p className="mt-8 text-lg text-body">
-                Analysing your paper. You can close this page and come back to it in this browser.
+                {status.source === "arxiv"
+                  ? "Analysing this paper. You can close this page and come back to the same address later."
+                  : "Analysing your paper. You can close this page and come back to it in this browser."}
               </p>
             )}
-            {failed && <Problem>{status.error ?? "This analysis failed. Upload the paper again."}</Problem>}
+            {failed && <Problem>{status.error ?? "This analysis failed. Start it again."}</Problem>}
             {error && <Problem>{error}</Problem>}
             <Progress status={status} />
           </>

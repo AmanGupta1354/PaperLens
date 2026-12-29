@@ -71,7 +71,7 @@ export function UploadZone({ config, configError }: { config: Config | null; con
           type="button"
           disabled={uploading !== null}
           onClick={() => input.current?.click()}
-          className="inline-flex h-12 shrink-0 items-center gap-2.5 rounded-md bg-ink px-6 text-base font-semibold text-white transition-colors hover:bg-ink-deep active:translate-y-px disabled:opacity-80"
+          className="inline-flex h-12 shrink-0 items-center gap-2.5 rounded-md border border-ink bg-white px-6 text-base font-semibold text-ink transition-colors hover:bg-ink hover:text-white active:translate-y-px disabled:opacity-80"
         >
           {uploading ? (
             <LoaderCircle size={20} className="animate-spin" aria-hidden />

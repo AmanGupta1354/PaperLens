@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.agent.evidence import locate
 from app.agent.overview import Overview, OverviewRequest, check_quotes
 from app.agent.reading import CHARS_PER_TOKEN, select_text
 from app.agent.verify import find_quote
@@ -56,17 +57,33 @@ def test_number_ranges_split_across_lines():
     assert find_quote("between 10-20 trials per person", "between 10-\n20 trials per person")
 
 
-def test_invented_and_misplaced_quotes_are_dropped(sample_pdf):
+def test_invented_quotes_are_dropped_and_wrong_pages_corrected(sample_pdf):
     paper = parse_pdf(sample_pdf, "x")
     raw = Overview.model_validate(GOOD_OVERVIEW)
     moved = raw.model_copy(deep=True)
     moved.problem.evidence[0].page = 2  # real words, wrong page
     moved.method.evidence[0].page = 999
     checked, kept, dropped = check_quotes(moved, paper)
-    assert checked.problem.evidence == [] and checked.method.evidence == []
+    assert checked.problem.evidence[0].page == raw.problem.evidence[0].page
+    assert checked.method.evidence[0].page == raw.method.evidence[0].page
     assert all("9,999" not in item.quote for item in checked.dataset.evidence)
-    assert (kept, dropped) == (2, 3)
-    assert checked.problem.summary  # the summary stays, without proof
+    assert (kept, dropped) == (4, 1)
+    assert checked.dataset.summary  # the summary stays, without proof
+
+
+LONG = "The network needs twelve gauges to work well."
+
+
+@pytest.mark.parametrize("quote, claimed, pages, page", [
+    (LONG, 2, {1: LONG, 2: "Other text."}, 1),
+    (LONG, 2, {1: LONG, 2: LONG}, 2),  # the cited page wins
+    (LONG, 4, {1: LONG, 2: "x", 3: LONG}, 3),  # then the nearest one
+    ("It works very well.", 2, {1: "It works very well.", 2: "x"}, None),  # too short to be sure
+    ("The network needs twenty gauges to work well.", 2, {1: LONG, 2: "x"}, None),
+])
+def test_page_numbers_come_from_the_paper(quote, claimed, pages, page):
+    found = locate(quote, claimed, pages)
+    assert (found and found.page) == page
 
 
 def test_a_found_field_without_quotes_is_a_wrong_answer():

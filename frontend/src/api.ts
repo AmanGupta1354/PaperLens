@@ -6,12 +6,39 @@ export interface Config {
   providers: { label: string; local: boolean }[];
 }
 
+/** A paper as arXiv lists it. */
+export interface ArxivPaper {
+  id: string;
+  version: number;
+  title: string;
+  authors: string[];
+  year: number;
+  category: string;
+  page_url: string;
+  pdf_url: string;
+}
+
+export interface SearchResult extends ArxivPaper {
+  abstract: string;
+}
+
+export interface SearchPage {
+  query: string;
+  total: number;
+  /** Where the next page starts, or null at the end. */
+  next: number | null;
+  results: SearchResult[];
+}
+
 export interface Status {
   id: string;
+  source: "upload" | "arxiv";
+  arxiv: ArxivPaper | null;
   status: "queued" | "running" | "done" | "failed";
   error: string | null;
   filename: string;
   title: string | null;
+  /** 0 until an arXiv PDF has been downloaded. */
   page_count: number;
   steps: { key: string; label: string; status: StepStatus; detail: string | null }[];
 }
@@ -30,7 +57,7 @@ export interface OverviewField {
 export type FieldName = "problem" | "method" | "dataset" | "results" | "limitations";
 
 export type Severity = "high" | "medium" | "low";
-export type CheckKey = "sections" | "references" | "numbers" | "clarity" | "claims" | "methodology";
+export type CheckKey = "sections" | "references" | "numbers" | "clarity" | "claims" | "methodology" | "strengths";
 
 export interface Issue {
   check: CheckKey;
@@ -43,7 +70,16 @@ export interface Issue {
   quote: string | null;
 }
 
+export interface Strength {
+  title: string;
+  why: string;
+  page: number;
+  quote: string;
+}
+
 export interface Review {
+  /** Only filled for arXiv papers. Missing in the first reviews. */
+  strengths?: Strength[];
   issues: Issue[];
   /** `note` says what was checked, or why the check couldn't run. */
   checks: { key: CheckKey; status: "done" | "failed"; note: string; found: number }[];
@@ -56,6 +92,7 @@ export interface Review {
 export interface Report {
   id: string;
   source: "upload" | "arxiv";
+  arxiv: ArxivPaper | null;
   filename: string;
   title: string;
   page_count: number;
@@ -135,6 +172,16 @@ export const askQuestion = (id: string, question: string) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question }),
   });
+
+export const searchArxiv = (query: string, start: number, signal?: AbortSignal) =>
+  request<SearchPage>(`/search?${new URLSearchParams({ q: query, start: String(start) })}`, { signal });
+
+/** Opens the existing report when this version was analysed before. */
+export function analyzeArxiv(id: string) {
+  const form = new FormData();
+  form.append("arxiv_id", id);
+  return request<{ id: string }>("/analyze", { method: "POST", body: form });
+}
 
 export function analyzeFile(file: File) {
   const form = new FormData();

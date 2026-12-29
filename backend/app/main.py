@@ -3,6 +3,7 @@
 import logging
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -15,6 +16,8 @@ from .errors import ApiError
 from .limits import BodyLimit
 from .llm.client import LLMClient
 from .llm.providers import Provider, build_providers
+from .papers.arxiv import ArxivClient, ArxivPaper
+from .papers.intake import check_pdf
 from .retrieval.embeddings import Embedder, LocalEmbedder
 from .retrieval.store import PassageStore, connect
 from .routes import analyses, chat
@@ -29,14 +32,15 @@ for noisy in ("httpx", "httpx2", "sentence_transformers"):
 
 
 def create_app(
-    settings: Settings | None = None, providers: list[Provider] | None = None, embedder: Embedder | None = None
+    settings: Settings | None = None, providers: list[Provider] | None = None, embedder: Embedder | None = None,
+    arxiv: ArxivClient | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         db = Database(settings.data_path / "paperlens.db")
-        db.fail_unfinished("The server restarted during this analysis. Upload the paper again.")
+        db.fail_unfinished("The server restarted during this analysis. Start it again.")
         for leftover in settings.upload_path.glob("*.pdf"):
             leftover.unlink(missing_ok=True)
 
@@ -45,12 +49,18 @@ def create_app(
 
         llm = client()
         app.state.settings, app.state.db, app.state.llm = settings, db, llm
+        app.state.arxiv = arxiv or ArxivClient()
+
+        def fetch(paper: ArxivPaper, path: Path) -> int:
+            app.state.arxiv.download(paper, path, settings.max_upload_mb)
+            return check_pdf(path, settings.max_pages)
+
         model = embedder or LocalEmbedder(settings.embedding_model)
         qdrant = connect(settings.qdrant_url, settings.data_path / "qdrant")
         store = PassageStore(qdrant, model, on_server=bool(settings.qdrant_url))
         # The second look goes to the chat providers, so a different model judges what the reviewer wrote.
         app.state.runner = Runner(
-            db, llm, store, reviewer=client(settings.review_providers), editor=client(settings.chat_providers)
+            db, llm, store, reviewer=client(settings.review_providers), editor=client(settings.chat_providers), fetch=fetch
         )
         app.state.chat = build_chat_graph(store, quick=client(settings.chat_providers, max_wait=CHAT_MAX_WAIT), thorough=llm)
         if embedder is None:
@@ -60,6 +70,7 @@ def create_app(
         logging.getLogger("paperlens").info("Language models: %s", names or "none, add a key to .env")
         yield
         app.state.runner.stop()
+        app.state.arxiv.close()
         store.close()
 
     app = FastAPI(title="PaperLens", lifespan=lifespan)

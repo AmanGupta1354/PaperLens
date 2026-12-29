@@ -53,12 +53,16 @@ def test_sound_paper_gets_a_clean_review(review):
     assert result["issues"] == [] and result["removed"] == {"quotes": 0, "second_look": 0}
 
 
-def test_findings_with_invented_or_misplaced_quotes_never_appear(review):
-    result, _, _ = review(FLAWED, claims={"claims": [
-        claim("GaugeNet was tested in Paris and won every single time.", page=2), claim(BOLD, page=1),
-    ]})
+def test_findings_with_invented_quotes_never_appear(review):
+    result, _, _ = review(FLAWED, claims={"claims": [claim("GaugeNet was tested in Paris and won every single time.", page=2)]})
     assert not [issue for issue in result["issues"] if issue["check"] == "claims"]
-    assert result["removed"]["quotes"] == 2
+    assert result["removed"]["quotes"] == 1
+
+
+@pytest.mark.parametrize("claimed", [1, 2, 3])
+def test_a_finding_shows_the_page_its_quote_is_really_on(review, claimed):
+    result, _, _ = review(FLAWED, claims={"claims": [claim(BOLD, page=claimed)]})
+    assert [issue["page"] for issue in result["issues"] if issue["check"] == "claims"] == [2]
 
 
 def test_a_failed_check_is_named_and_the_rest_survives(review):

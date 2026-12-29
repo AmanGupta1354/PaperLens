@@ -43,6 +43,10 @@ def claim(quote: str, page: int = 1, kind: str = "generality", verdict: str = "u
             "problem": "It goes too far.", "fix": "Tone it down."}
 
 
+def strength(quote: str, page: int = 1, aspect: str = "results", shown_by: str = "work_done", title: str = "Clear gain") -> dict:
+    return {"page": page, "quote": quote, "shown_by": shown_by, "aspect": aspect, "title": title, "why": "It helps."}
+
+
 def ruling(id: int, verdict: str = "holds", severity: str = "high", proof: tuple[int, str] = (0, ""), same_as: str = "") -> dict:
     return {"id": id, "reason": "Checked.", "verdict": verdict, "proof_page": proof[0], "proof_quote": proof[1],
             "same_as": same_as, "severity": severity}
@@ -55,6 +59,7 @@ QUIET_REVIEW = {
     "kind_of_paper": methodology(),
     "items": {"items": [{"id": 1, "number": "0", "measures": "", "table": "", "table_value": "", "verdict": "not_in_tables"}]},
     "rulings": {"rulings": [ruling(0)]},
+    "strengths": {"strengths": [strength("Nothing here is worth any praise.", shown_by="authors_say_so")]},
 }
 
 

@@ -16,9 +16,9 @@ def sample_pdf(tmp_path_factory):
 def make_client(tmp_path):
     opened = []
 
-    def make(*providers, embedder=None, **values):
+    def make(*providers, embedder=None, arxiv=None, **values):
         settings = Settings(_env_file=None, data_dir=tmp_path / "data", **values)
-        client = TestClient(create_app(settings, list(providers), embedder or FakeEmbedder()))
+        client = TestClient(create_app(settings, list(providers), embedder or FakeEmbedder(), arxiv))
         client.__enter__()
         opened.append(client)
         return client

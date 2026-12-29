@@ -9,8 +9,8 @@ from ..agent.chat import EARLIER_EXCHANGES, Exchange
 from ..errors import ApiError
 from ..llm.client import LLMUnavailable
 from ..papers.parser import ParsedPaper
-from ..session import current_session
-from .analyses import owned_analysis
+from ..session import current_session, ensure_session
+from .analyses import readable_analysis
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -23,14 +23,15 @@ class Question(BaseModel):
 
 @router.get("/chat/{analysis_id}")
 def history(request: Request, analysis_id: str, session: str = Depends(current_session)):
-    owned_analysis(request, analysis_id, session)
+    readable_analysis(request, analysis_id, session)
     return {"messages": request.app.state.db.get_chats(analysis_id, session)}
 
 
+# Anyone can open an arXiv report, so a first visitor gets a session here to keep their chat private.
 @router.post("/chat/{analysis_id}")
-def ask(request: Request, analysis_id: str, body: Question, session: str = Depends(current_session)):
+def ask(request: Request, analysis_id: str, body: Question, session: str = Depends(ensure_session)):
     state = request.app.state
-    analysis = owned_analysis(request, analysis_id, session)
+    analysis = readable_analysis(request, analysis_id, session)
     question = " ".join(body.question.split())
     if not question:
         raise ApiError(422, "empty_question", "Type a question first.")

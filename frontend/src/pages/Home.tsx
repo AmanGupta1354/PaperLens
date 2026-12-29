@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 
 import { getConfig, type Config } from "../api";
 import { Header } from "../components/Header";
+import { SearchBar } from "../components/SearchBar";
 import { Specimen } from "../components/Specimen";
 import { UploadZone } from "../components/UploadZone";
 
 const STAGES = [
   {
     name: "Reads the pages",
-    text: "It pulls out the text and finds the sections. A scan with no readable text is turned away with a clear message.",
+    text: "A paper from arXiv is downloaded first. PaperLens pulls out the text and finds the sections. A scan with no readable text is turned away with a clear message.",
   },
   {
     name: "Answers five questions",
@@ -16,7 +17,7 @@ const STAGES = [
   },
   {
     name: "Looks for mistakes",
-    text: "Six checks cover missing sections, references, numbers that don't match the tables, unclear writing, unsupported claims and methodology. Each issue comes with a suggested fix.",
+    text: "Six checks cover missing sections, references, numbers that don't match the tables, unclear writing, unsupported claims and methodology. Each issue comes with a suggested fix. For arXiv papers, you also see what the paper does well.",
   },
   {
     name: "Checks its own quotes",
@@ -56,15 +57,17 @@ export function Home() {
 
       <main className="flex-1">
         <section className="bg-desk">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-12 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-20">
+          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-5 py-12 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-20">
             <div>
               <h1 className="max-w-[15ch] text-[2.6rem] leading-[1.06] font-semibold tracking-[-0.025em] text-ink sm:text-[3.4rem]">
                 Know what a paper says, and which page says it
               </h1>
               <p className="mt-5 mb-8 max-w-[52ch] text-lg leading-relaxed text-body">
-                Upload a research paper. PaperLens sums up its problem, method, dataset, results and limitations, and
-                shows the lines each point came from. It also reviews the paper for mistakes and answers your questions.
+                Find a paper on arXiv or upload your own. PaperLens sums up its problem, method, dataset, results and
+                limitations, and shows the lines each point came from. It also reviews the paper and answers your questions.
               </p>
+              <SearchBar />
+              <p className="mt-6 mb-2 text-[15px] font-semibold text-ink">Or use your own file</p>
               <UploadZone config={config} configError={configError} />
             </div>
             <Specimen />
@@ -97,6 +100,11 @@ export function Home() {
           <p className="max-w-[65ch] leading-relaxed text-white/85">
             The PDF is deleted as soon as its analysis ends. The extracted text, the report and your chat are kept so you can come
             back to them, and only this browser can open them. If you clear your cookies, you lose access.
+          </p>
+          <h2 className="text-xl font-semibold">arXiv papers</h2>
+          <p className="max-w-[65ch] leading-relaxed text-white/85">
+            These papers are public, so their reports are shared: anyone here who picks the same version gets the same report.
+            Your chat about it stays private to this browser. Your search words are sent to arXiv.
           </p>
         </div>
       </footer>

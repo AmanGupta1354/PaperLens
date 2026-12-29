@@ -18,6 +18,18 @@ CHECKS = [
 ]
 
 
+# Only for arXiv papers.
+STRENGTHS = ("strengths", "Looking for strengths")
+
+
+class Strength(BaseModel):
+    aspect: str
+    title: str
+    why: str
+    page: int
+    quote: str
+
+
 class Finding(BaseModel):
     check: str
     type: str
@@ -35,6 +47,7 @@ class Finding(BaseModel):
 
 class CheckResult(BaseModel):
     findings: list[Finding] = []
+    strengths: list[Strength] = []
     note: str = ""  # what was checked, for the reader
     providers: list[str] = []
     shortened: bool = False
