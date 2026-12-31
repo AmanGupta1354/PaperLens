@@ -7,6 +7,7 @@ import { leave } from "../components/AccountMenu";
 import { PasswordField, SubmitButton } from "../components/Form";
 import { Header, navLink } from "../components/Header";
 import { Problem } from "../components/Problem";
+import { SourceNote } from "../components/SourceNote";
 import { MIN_PASSWORD, newPasswordProblem, useForm } from "../useForm";
 
 function Part({ title, text, children }: { title: string; text: ReactNode; children: ReactNode }) {
@@ -147,6 +148,7 @@ export function AccountPage() {
         >
           <Goodbye />
         </Part>
+        <SourceNote className="border-t border-line pt-6" />
       </main>
     </>
   );

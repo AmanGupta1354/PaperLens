@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { HOME, useAuth } from "../auth";
 import { Header, navLink } from "../components/Header";
 import { Layers } from "../components/Layers";
+import { SourceNote } from "../components/SourceNote";
 import { useConfig } from "../useConfig";
 
 const OFFERS = [
@@ -170,6 +171,7 @@ export function Home() {
             </div>
           ))}
         </div>
+        <SourceNote className="mt-10 border-t border-line pt-6" />
       </footer>
     </>
   );

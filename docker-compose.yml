@@ -1,4 +1,5 @@
-# Start everything:  docker compose up --build
+# Start with the published images:   docker compose up -d
+# Or build them from this folder:     docker compose up -d --build
 # Then open http://localhost:8080
 name: paperlens
 
@@ -18,7 +19,11 @@ services:
       start_interval: 1s
 
   backend:
-    build: ./backend
+    image: amangupta1354/paperlens-backend:${PAPERLENS_VERSION:-latest}
+    build:
+      context: ./backend
+      additional_contexts:
+        licence: .  # only the LICENSE file, see .dockerignore
     restart: unless-stopped
     env_file: .env
     # These replace the values in .env that only fit a run without Docker.
@@ -39,7 +44,11 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   web:
-    build: ./frontend
+    image: amangupta1354/paperlens-web:${PAPERLENS_VERSION:-latest}
+    build:
+      context: ./frontend
+      additional_contexts:
+        licence: .  # only the LICENSE file, see .dockerignore
     restart: unless-stopped
     # Only this computer can open it. Remove 127.0.0.1 to share it on your network.
     ports:

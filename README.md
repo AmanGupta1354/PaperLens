@@ -24,14 +24,18 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and a
 2. Start everything:
 
    ```
-   docker compose up --build
+   docker compose up -d
    ```
 
 3. Open http://localhost:8080 and create an account. The first page after that is where you paste a link.
 
-The first build downloads about 0.8 GB, needs 3 GB of disk space and can take 10 minutes or more. The first paper also waits for the search model, about 130 MB, which is downloaded once. PaperLens then uses about 700 MB of memory.
+This downloads the finished images from Docker Hub: [paperlens-backend](https://hub.docker.com/r/amangupta1354/paperlens-backend) and [paperlens-web](https://hub.docker.com/r/amangupta1354/paperlens-web). You only need two files from this repository for it, `docker-compose.yml` and `.env.example`. The images are made for Intel and AMD processors. They contain no keys; those stay in your `.env`.
 
-To stop, press Ctrl+C or run `docker compose down`. Your reports stay in a Docker volume. `docker compose down --volumes` deletes them.
+PaperLens needs 3 GB of disk space and about 700 MB of memory. The first paper also waits for the search model, about 130 MB, which is downloaded once.
+
+To stop, run `docker compose down`. Your reports stay in a Docker volume. `docker compose down --volumes` deletes them.
+
+After changing the code, build the images yourself with `docker compose up -d --build`. The first build can take 10 minutes or more. To publish a new version to your own Docker Hub account, change the two `image` names in `docker-compose.yml`, then run `docker compose build` and `docker compose push`.
 
 If you used PaperLens before it had accounts, sign up in the same browser. The papers from that browser move into your account.
 
@@ -236,8 +240,12 @@ The tests need no keys and no internet. They use stand-ins for the models and fo
 - arXiv allows one request every 3 seconds and is sometimes slow, so a search can take up to 20 seconds.
 - Run one backend process only. The arXiv queue and the count of wrong passwords live in its memory.
 
-## Credits and licences
+## Licence
+
+PaperLens is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and share it, also as a website for others. If you do, keep this licence and offer your users the source code of your version. The start page and the account page link to it; after changing the code, point that link in `frontend/src/components/SourceNote.tsx` to your own repository.
+
+## Credits
 
 - Thank you to arXiv for use of its open access interoperability. PaperLens isn't affiliated with arXiv. Download PDF links to arxiv.org, because arXiv's terms don't allow others to serve its PDFs.
-- [PyMuPDF](https://pymupdf.readthedocs.io) reads the PDFs. It is licensed under AGPL-3.0 or a commercial licence. If you share PaperLens or run it as a service for others, check what that asks of you.
+- [PyMuPDF](https://pymupdf.readthedocs.io) reads the PDFs. It is licensed under AGPL-3.0 or a commercial licence, which is why PaperLens uses the AGPL too.
 - Built with FastAPI, LangGraph, Qdrant, sentence-transformers, React and Tailwind CSS.
