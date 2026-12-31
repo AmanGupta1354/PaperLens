@@ -17,9 +17,10 @@ def sample_pdf(tmp_path_factory):
 def make_client(tmp_path):
     opened = []
 
-    def make(*providers, embedder=None, arxiv=None, signed_in=True, **values):
+    def make(*providers, embedder=None, arxiv=None, signed_in=True, comes_from="172.18.0.1", **values):
         settings = Settings(_env_file=None, data_dir=tmp_path / "data", **values)
-        client = TestClient(create_app(settings, list(providers), embedder or FakeEmbedder(), arxiv))
+        app = create_app(settings, list(providers), embedder or FakeEmbedder(), arxiv)
+        client = TestClient(app, client=(comes_from, 50000))
         client.__enter__()
         opened.append(client)
         if signed_in:

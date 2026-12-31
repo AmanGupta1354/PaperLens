@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .accounts import Accounts
 from .agent.chat import build_chat_graph
@@ -24,6 +25,7 @@ from .papers.intake import check_pdf
 from .retrieval.embeddings import Embedder, LocalEmbedder
 from .retrieval.store import PassageStore, connect
 from .routes import accounts, analyses, chat
+from .site import PRIVATE_NETWORKS, Site
 from .throttle import Throttles
 
 # Someone is waiting for a chat answer, so move to the next provider instead of queueing.
@@ -82,7 +84,11 @@ def create_app(
     # No public API documentation: only this app's own pages use the API.
     app = FastAPI(title="PaperLens", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(BodyLimit, max_mb=settings.max_upload_mb)
-    app.add_middleware(Gate)  # added last, so it comes first
+    # The one added last comes first.
+    app.add_middleware(Gate)
+    if settings.web_dir:
+        app.add_middleware(Site, folder=settings.web_dir)
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=PRIVATE_NETWORKS)
     app.include_router(accounts.router)
     app.include_router(analyses.router)
     app.include_router(chat.router)

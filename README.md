@@ -29,13 +29,27 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and a
 
 3. Open http://localhost:8080 and create an account. The first page after that is where you paste a link.
 
-This downloads the finished images from Docker Hub: [paperlens-backend](https://hub.docker.com/r/amangupta1354/paperlens-backend) and [paperlens-web](https://hub.docker.com/r/amangupta1354/paperlens-web). You only need two files from this repository for it, `docker-compose.yml` and `.env.example`. The images are made for Intel and AMD processors. They contain no keys; those stay in your `.env`.
+This downloads the finished image from Docker Hub, [amangupta1354/paperlens](https://hub.docker.com/r/amangupta1354/paperlens). The website, the backend and the search all run in this one container. You only need two files from this repository for it, `docker-compose.yml` and `.env.example`. The image is made for Intel and AMD processors. It contains no keys; those stay in your `.env`.
 
 PaperLens needs 3 GB of disk space and about 700 MB of memory. The first paper also waits for the search model, about 130 MB, which is downloaded once.
 
 To stop, run `docker compose down`. Your reports stay in a Docker volume. `docker compose down --volumes` deletes them.
 
-After changing the code, build the images yourself with `docker compose up -d --build`. The first build can take 10 minutes or more. To publish a new version to your own Docker Hub account, change the two `image` names in `docker-compose.yml`, then run `docker compose build` and `docker compose push`.
+After changing the code, build the image yourself with `docker compose up -d --build`. The first build can take 10 minutes or more. To publish a new version to your own Docker Hub account, change the `image` name in `docker-compose.yml`, then run `docker compose build` and `docker compose push`.
+
+### Without any files
+
+One command and a Gemini key are enough to try it:
+
+```
+docker run -d --name paperlens -p 127.0.0.1:8080:8080 -e GEMINI_API_KEY=your-key -v paperlens_data:/data -v paperlens_models:/models amangupta1354/paperlens
+```
+
+Add other settings from `.env.example` with more `-e` options, for example `-e LLM_PROVIDER=groq -e GROQ_API_KEY=your-key`. Leave out `DATA_DIR`; the image sets it. If a host tells the app which port to use through `PORT`, PaperLens follows it.
+
+### If you started it before it was one image
+
+Run `docker compose up -d --remove-orphans` once, which removes the three old containers. Your reports stay. The search index for older papers is rebuilt when you ask about them, so the old volume isn't needed any more: `docker volume rm paperlens_qdrant`.
 
 If you used PaperLens before it had accounts, sign up in the same browser. The papers from that browser move into your account.
 
@@ -77,7 +91,7 @@ Choose the models in `.env`. No code changes are needed.
 
 When a provider is busy or over its limit, the next one in `LLM_FALLBACKS` takes over. `CHAT_PROVIDERS` and `REVIEW_PROVIDERS` set who answers questions and who reviews. To keep everything on your computer, set `LLM_PROVIDER=ollama` and leave the other three lists blank.
 
-Check your keys with `.venv\Scripts\python.exe check_keys.py` in the `backend` folder, or `docker compose exec backend python check_keys.py`.
+Check your keys with `.venv\Scripts\python.exe check_keys.py` in the `backend` folder, or `docker compose exec app python check_keys.py`.
 
 The other settings, such as the upload limits (25 MB and 60 pages), are explained in `.env.example`.
 
@@ -100,7 +114,7 @@ These settings are in `.env`:
 **Without email**, nobody checks that an address belongs to the person who typed it. If someone forgets their password, make a reset link for them:
 
 ```
-docker compose exec backend python -m app.reset_link name@example.com
+docker compose exec app python -m app.reset_link name@example.com
 ```
 
 Without Docker, run `.venv\Scripts\python.exe -m app.reset_link name@example.com` in the `backend` folder. Set `PUBLIC_URL=http://localhost:5173` there, so the link opens the right address.
@@ -200,14 +214,14 @@ Each run uses your providers' quota and saves its details in `data/evaluation`.
 
 ### Before you put it on the internet
 
-1. Serve it over HTTPS, through a tunnel or proxy that sets `X-Forwarded-Proto`. The sign-in cookie is then limited to HTTPS by itself.
+1. Serve it over HTTPS, through a tunnel or proxy that sets `X-Forwarded-Proto` and `X-Forwarded-For`. The sign-in cookie is then limited to HTTPS by itself. PaperLens believes these headers only when the proxy has a private address, such as 10.0.0.5.
 2. Set `PUBLIC_URL` to the public address, and set up email so that people confirm their address and can reset their password.
 3. Keep the daily limits low enough for your keys. They count per person, so many people together can still use up a free plan. `ALLOW_SIGN_UPS=false` stops new ones.
 4. Back up the `data` volume. It holds the accounts and the reports.
 
 ## API
 
-The backend listens on port 8000. In Docker, the same addresses are under `http://localhost:8080/api`. All of them need the sign-in cookie, except `/config` and `/auth/`.
+In Docker, these addresses are under `http://localhost:8080/api`. Without Docker, the backend listens on port 8000 and has them without `/api`. All of them need the sign-in cookie, except `/config` and `/auth/`.
 
 | Request | What it does |
 | --- | --- |
@@ -238,7 +252,8 @@ The tests need no keys and no internet. They use stand-ins for the models and fo
 - Text only: figures, images and most formulas aren't read.
 - Tables are read from their text layout. Unusual ones can be missed.
 - arXiv allows one request every 3 seconds and is sometimes slow, so a search can take up to 20 seconds.
-- Run one backend process only. The arXiv queue and the count of wrong passwords live in its memory.
+- Run one backend process only. The arXiv queue, the count of wrong passwords and the search index live in it.
+- The built-in search suits up to a few hundred papers. For more, run a [Qdrant server](https://qdrant.tech/documentation/quickstart/) and set `QDRANT_URL`.
 
 ## Licence
 

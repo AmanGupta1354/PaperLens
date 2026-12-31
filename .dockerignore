@@ -1,3 +1,15 @@
-# Only for the licence that both images carry. The app itself is built from backend/ and frontend/.
+# Only these parts of the project may enter the image.
 *
 !LICENSE
+!backend/app
+!backend/check_keys.py
+!backend/requirements.txt
+!frontend/public
+!frontend/src
+!frontend/index.html
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+**/__pycache__
+**/.env*

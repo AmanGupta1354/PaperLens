@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     mail_from: str = ""
 
     data_dir: Path = Path("data")
+    # The built website. When set, it is served at / and the API moves to /api. The Docker image sets it.
+    web_dir: Path | None = None
     cookie_secure: bool = False
 
     @property

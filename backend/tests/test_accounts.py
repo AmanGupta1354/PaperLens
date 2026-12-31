@@ -166,7 +166,7 @@ def test_guessing_is_slowed_down(client):
         assert sign_in(client, password="wrong-password").status_code == 401
     blocked = sign_in(client)  # even the right password has to wait
     assert code(blocked) == (429, "too_many_tries") and "minutes" in blocked.json()["detail"]["message"]
-    assert sign_in(client, headers={"x-real-ip": "203.0.113.9"}).status_code == 200  # the owner, somewhere else
+    assert sign_in(client, headers={"x-forwarded-for": "203.0.113.9"}).status_code == 200  # the owner, somewhere else
 
 
 def test_guessing_many_accounts_is_slowed_down(client):

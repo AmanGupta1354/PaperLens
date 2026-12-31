@@ -11,13 +11,13 @@ OLD_COOKIE = "paperlens_session"
 
 
 def is_https(request: Request) -> bool:
-    """nginx passes on whether the visitor came over HTTPS."""
-    return request.app.state.settings.cookie_secure or request.headers.get("x-forwarded-proto") == "https"
+    """Also true behind a proxy that says the visitor came over HTTPS."""
+    return request.app.state.settings.cookie_secure or request.url.scheme == "https"
 
 
 def address(request: Request) -> str:
-    """The visitor's address. nginx sets the header and replaces anything a visitor puts there."""
-    return request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+    """The visitor's address. Behind a proxy it comes from X-Forwarded-For, see site.PRIVATE_NETWORKS."""
+    return request.client.host if request.client else ""
 
 
 def current_user(request: Request) -> dict:
